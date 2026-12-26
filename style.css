@@ -1,0 +1,61 @@
+:root{--ink:#1c2430;--soft:#5a6676;--line:#d6dce4;--bg:#f3f5f8;--card:#fff;--main:#1f4f8f;--fix:#b3261e;--fixbg:#fdeceb;--check:#8a5a00;--checkbg:#fff4dc;--unread:#5b3f94;--unreadbg:#f1ebfb;--pass:#1d6b45;--passbg:#e6f4ec;--human:#33475f;--humanbg:#e9eef5}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Pretendard","Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+h1,h2,h3,p{margin:0}
+h1{font-size:1.3rem}h2{font-size:1.1rem}h3{font-size:1rem}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 24px;background:var(--card);border-bottom:1px solid var(--line)}
+.top p,.hint,footer{color:var(--soft);font-size:.875rem}
+main{padding:20px 24px;max-width:1680px;margin:0 auto}
+button{font:inherit;white-space:nowrap;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--main)}
+button.main{background:var(--main);border-color:var(--main);color:#fff}
+button.link{border:0;padding:0;background:none;color:var(--main);text-decoration:underline}
+:focus-visible{outline:3px solid #7fb0ec;outline-offset:2px}
+.drop{display:flex;flex-direction:column;align-items:center;gap:4px;padding:36px 16px;border:2px dashed #9fb0c5;border-radius:10px;background:var(--card);text-align:center;cursor:pointer}
+.drop span{color:var(--soft);font-size:.9rem}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop:hover,.drop.over,.drop:focus-within{border-color:var(--main);background:#eef4fc}
+.has .drop{padding:12px 16px}
+.status{white-space:pre-line;min-height:1.6em;margin:8px 0;color:var(--soft)}
+.status.bad{color:var(--fix)}
+.work{display:grid;grid-template-columns:250px minmax(0,1fr) 380px;gap:20px;align-items:start}
+.files{display:flex;flex-direction:column;gap:8px}
+.file{white-space:normal;display:block;width:100%;text-align:left;padding:10px 12px}
+.file[aria-current=true]{border-color:var(--main);box-shadow:inset 4px 0 0 var(--main)}
+.file b,.file small{display:block}
+.file small{color:var(--soft)}
+.counts{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.tag{display:inline-block;padding:0 8px;border-radius:4px;font-size:.8rem;font-weight:600;white-space:nowrap}
+.t-fix{color:var(--fix);background:var(--fixbg)}.t-check{color:var(--check);background:var(--checkbg)}.t-unread{color:var(--unread);background:var(--unreadbg)}.t-pass{color:var(--pass);background:var(--passbg)}.t-human{color:var(--human);background:var(--humanbg)}
+.detail,.opinion{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+.detail>.head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.fields{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1.4fr;gap:10px;margin:14px 0 4px}
+.fields label{font-size:.85rem;color:var(--soft)}
+.fields input{display:block;width:100%;font:inherit;color:var(--ink);padding:5px 8px;border:1px solid var(--line);border-radius:6px}
+.fields input.changed{border-color:var(--check);background:var(--checkbg)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 4px}
+.tabs button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.area{margin-top:18px}
+.area>h3{padding-bottom:4px;border-bottom:2px solid var(--line)}
+.item{padding:12px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item .t{display:flex;gap:8px;align-items:baseline}
+.item .t strong{font-weight:600}
+.item p{margin-top:2px}
+.item .d{color:#3b4655}
+.item .m{color:var(--soft);font-size:.875rem}
+.item .how{margin-top:4px}
+.item .act{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:6px}
+.item .act label{display:flex;gap:6px;align-items:center;font-size:.9rem;cursor:pointer}
+.item input[type=checkbox]{width:18px;height:18px;accent-color:var(--main)}
+.item input[type=text]{flex:1 1 220px;font:inherit;font-size:.9rem;padding:4px 8px;border:1px solid var(--line);border-radius:6px}
+.none{padding:20px 0;color:var(--soft)}
+.opinion{position:sticky;top:16px}
+.opinion textarea{width:100%;height:min(60vh,620px);margin:10px 0 6px;padding:10px;font:inherit;font-size:.92rem;border:1px solid var(--line);border-radius:6px;resize:vertical}
+.row{display:flex;gap:8px;margin-top:8px}
+footer{padding:8px 24px 28px;text-align:center}
+.paper{display:none}
+@media (max-width:1280px){.work{grid-template-columns:220px minmax(0,1fr)}.opinion{grid-column:1/-1;position:static}}
+@media (max-width:760px){main{padding:14px}.work{grid-template-columns:minmax(0,1fr)}.fields{grid-template-columns:1fr 1fr}.top{padding:14px}}
+@media print{body{background:#fff}.top,.drop,.status,.work,footer{display:none!important}main{padding:0}.paper{display:block;margin:0;font:11pt/1.7 "Malgun Gothic","맑은 고딕",sans-serif;white-space:pre-wrap}}

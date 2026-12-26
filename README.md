@@ -11,3 +11,11 @@
 
 이 저장소는 공개되어 있습니다. 학교에서 받은 신청서나 검토 결과를 올리지 마세요.
 한글·엑셀·PDF 파일은 `.gitignore`로 막아 두었습니다.
+
+## 파일 안내
+
+- `js/reader.js`: 한글 파일 읽기
+- `js/extract.js`: 신청서 항목 뽑아내기
+- `js/rules.js`: 점검 규칙. 지침이 바뀌면 위쪽의 기준값(`STD`)과 근거(`BASIS`)를 고칩니다.
+- `js/app.js`, `index.html`, `style.css`: 화면
+- `tests/run.js`: 시험. `node tests/run.js <지적이 없어야 하는 신청서 폴더>`

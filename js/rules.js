@@ -38,6 +38,7 @@
   const LEFTOVER = ['(한글)(학교내활동명이', '필요성기술방법', '목표기술방법', '핵심아이디어기술방법', '성취기준설계→', '해당활동을배워야하는이유와이활동을', '활동의학습을통해일반화할수있는', '오늘날생태계는전지구적으로긴밀히', '생태계의상호연결성과생태문제의파급효과를', '생태계는다양한생물과환경요소가서로긴밀히', '생태계보전은개인의실천뿐아니라', '생태계의구성요소와상호작용을이해하고,지역및국가생태문제의원인을', '지역과국가의생태자원의가치를비교하고', '생태시민으로서의역할을인식하고,개인및공동체'];
 
   const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 ? (c % 28 ? a : b) : a); };
+  const ro = (n) => n + (/[036]$/.test(String(n)) ? '으로' : '로');
   const span = (l) => (l.from === l.to ? `${l.from}차시` : `${l.from}~${l.to}차시`);
   const empty = (s) => !s || !nos(s) || /^[-·.○()]*$/.test(nos(s));
   const same = (a, b) => dots(a).replace(/[.,·'"‘’“”「」]/g, '') === dots(b).replace(/[.,·'"‘’“”「」]/g, '');
@@ -47,7 +48,7 @@
 
   function check(d, over) {
     const out = [], F = Object.assign({}, d.form1 || {}, over || {});
-    const add = (level, area, id, title, detail, where, basis, how) => out.push({ level, area, id, title, detail: detail || '', where: where || '', basis: basis || '', how: how || '' });
+    const add = (level, area, id, title, detail, where, basis, how) => { const i = { level, area, id, title, detail: detail || '', where: where || '', basis: basis || '', how: how || '' }; out.push(i); return i; };
     const fix = (...a) => add('fix', ...a), chk = (...a) => add('check', ...a), ok = (...a) => add('pass', ...a), un = (...a) => add('unread', ...a);
     const name = F.name ? flat(F.name.replace(/\(한글\)|\(학교 내 활동명이.*?\)/g, '')) : '';
     const grade = (F.grades || []).length === 1 ? F.grades[0] : null, sem = (F.semesters || []).length === 1 ? F.semesters[0] : null, H = F.hours;
@@ -120,7 +121,7 @@
         else if (H < w && H >= STD.minHours) chk(A3, 'week', `운영 시수 ${H}시간이 ${grade}학년 한 학기 기준(${w}시간)보다 적습니다`, `같은 학기에 다른 활동이 있으면 모두 더해 ${w}시간이 되는지 봅니다.`, `${S1} > 운영 시수`, BASIS.week, `나머지 ${w - H}시간을 채우는 다른 활동 신청서를 함께 넣어 확인합니다.`);
       }
       const hs = [...nos(F.content || '').matchAll(/\((\d+)(?:차시|시간)\)/g)].map((m) => +m[1]);
-      if (hs.length > 1 && H != null) { const s = hs.reduce((a, b) => a + b, 0); if (s !== H) fix(A3, 'contentsum', `내용에 적은 시간의 합(${s}시간)이 운영 시수(${H}시간)와 다릅니다`, hs.join(' + ') + ` = ${s}`, `${S1} > 내용`, BASIS.self, '단원별 시간을 맞춥니다.'); }
+      if (hs.length > 1 && H != null) { const s = hs.reduce((a, b) => a + b, 0); if (s !== H) Object.assign(fix(A3, 'contentsum', `내용에 적은 시간의 합(${s}시간)이 운영 시수(${H}시간)와 다릅니다`, hs.join(' + ') + ` = ${s}`, `${S1} > 내용`, BASIS.self, '단원별 시간을 맞춥니다.'), { alt: s, src: '내용의 시간 합' }); }
       if (out.length === n0 && H != null) ok(A3, 'ok3', `운영 시수 ${H}시간은 기준에 맞고, 한 학기에 운영합니다`);
     }
 
@@ -188,9 +189,9 @@
       if (miss.length) fix(A5, 'miss', `지도계획에서 ${miss.join(', ')}차시가 빠졌습니다`, '', W4, BASIS.plan, '빠진 차시를 넣거나 번호를 고칩니다.');
       if (dup.length) fix(A5, 'dup', `지도계획에서 ${dup.join(', ')}차시가 겹칩니다`, '', W4, BASIS.plan, '차시 번호를 고칩니다.');
       R.filter((r) => r.lesson.to < r.lesson.from).forEach((r) => fix(A5, 'rev', `차시 범위가 거꾸로입니다: ${r.lessonText}`, '', W4, BASIS.plan, '번호를 고칩니다.'));
-      if (H != null && max !== H) fix(A5, 'total', `지도계획은 ${max}차시인데 운영 시수는 ${H}시간입니다`, '', `${W4} / ${S1} > 운영 시수`, BASIS.self, '차시와 운영 시수를 맞춥니다.');
+      if (H != null && max !== H) Object.assign(fix(A5, 'total', `지도계획은 ${max}차시인데 운영 시수는 ${H}시간입니다`, '', `${W4} / ${S1} > 운영 시수`, BASIS.self, '차시와 운영 시수를 맞춥니다.'), { alt: max, src: '지도계획' });
       const den = [...new Set(R.map((r) => r.lesson.total).filter(Boolean))], wrong = den.filter((x) => x !== (H ?? max));
-      if (wrong.length) fix(A5, 'den', `전체 차시가 ‘/${wrong.join(', /')}’로 적힌 곳이 있습니다`, R.filter((r) => wrong.includes(r.lesson.total)).slice(0, 5).map((r) => r.lessonText).join(', '), W4, BASIS.self, `‘/${H ?? max}’로 고칩니다.`);
+      if (wrong.length) Object.assign(fix(A5, 'den', `전체 차시가 ‘/${wrong.join(', /')}’로 적힌 곳이 있습니다`, R.filter((r) => wrong.includes(r.lesson.total)).slice(0, 5).map((r) => r.lessonText).join(', '), W4, BASIS.self, `‘/${H ?? max}’로 고칩니다.`), { dens: wrong });
       R.filter((r) => empty(r.content)).forEach((r) => fix(A5, 'nocontent', `${span(r.lesson)}의 학습 내용이 비어 있습니다`, cut(r.topic), W4, BASIS.form6, '학습 내용을 적습니다.'));
       R.filter((r) => empty(r.topic) && !empty(r.content)).forEach((r) => chk(A5, 'notopic', `${span(r.lesson)}의 학습주제가 비어 있습니다`, cut(r.content), W4, BASIS.plan, '학습주제를 적습니다.'));
       if (std.length) {
@@ -209,7 +210,7 @@
     function diffText(raw, cs, area, where, label) {
       cs.forEach((c, i) => {
         const s = flat(raw.slice(c.end, i + 1 < cs.length ? cs[i + 1].at : undefined).replace(/\(\s*\d+\s*(?:[~\-–]\s*\d+\s*)?차시\s*\)/g, ' ')), t = text.get(c.code);
-        if (t && nos(s).length > 8 && !same(s, t)) fix(area, 'stdtext', `${c.code}의 문장이 성취기준 목록과 다릅니다`, `목록: “${firstDiff(t, s)}” / ${label}: “${firstDiff(s, t)}”`, where, BASIS.self, '성취기준 문장을 똑같이 맞춥니다.');
+        if (t && nos(s).length > 8 && !same(s, t)) Object.assign(fix(area, 'stdtext', `${c.code}의 문장이 성취기준 목록과 다릅니다`, `목록: “${firstDiff(t, s)}” / ${label}: “${firstDiff(s, t)}”`, where, BASIS.self, '성취기준 문장을 똑같이 맞춥니다.'), { code: c.code });
       });
     }
     function firstDiff(a, b) { a = flat(a); const x = nos(a), y = nos(b); let i = 0; while (i < x.length && x[i] === y[i]) i++; let k = 0, j = 0; while (j < a.length && k < i) { if (a[j] !== ' ') k++; j++; } const s = Math.max(0, j - 10); return (s ? '…' : '') + a.slice(s, j + 22) + (j + 22 < a.length ? '…' : ''); }
@@ -273,23 +274,31 @@
       const at = (r, b) => `${SCH} > ${b.grade}학년 ${r.name}`;
       const core = S.rows.filter((r) => ['subject', 'activity'].includes(r.kind));
       let read = 0;
+      // 계산식을 모아 두었다가, 한 칸만 고치면 여러 식이 함께 맞는 칸(원인)을 찾는다
+      const val = new Map(), eqs = [];
+      const put = (key, v, name, where) => { val.set(key, { v, name, where }); return key; };
+      const LAB = { base: '배당', d1: '1학기 증감', h1: '1학기', d2: '2학기 증감', h2: '2학기', total: '계' };
+      const cel = (r, b, k) => put(`${r.r}|${b.grade}|${k}`, r.vals[b.grade][k], `${b.grade}학년 ${r.name.replace(/\s/g, '') === '소계' ? (r.kind === 'cSum' ? '창의적 체험활동 소계' : '교과 소계') : r.name} ‘${LAB[k]}’`, at(r, b));
+      const eq = (terms, item) => eqs.push({ terms, item });
       for (const b of S.blocks) {
         for (const r of S.rows) {
           const v = r.vals[b.grade]; if (r.kind === 'creative') continue;
-          if (v.h1 != null && v.h2 != null && v.total != null) { read++; if (v.h1 + v.h2 !== v.total) fix(A, 'rowsum', `${b.grade}학년 ${r.name}: 학기 합이 맞지 않습니다`, `1학기 ${v.h1} + 2학기 ${v.h2} = ${v.h1 + v.h2}인데 ‘계’는 ${v.total}`, at(r, b), BASIS.self, '숫자를 다시 계산합니다.'); }
-          if (r.kind === 'subject' && v.base != null && v.total != null && (v.d1 != null || v.d2 != null)) { const t = v.base + (v.d1 || 0) + (v.d2 || 0); if (t !== v.total) fix(A, 'diffsum', `${b.grade}학년 ${r.name}: 증감 시수를 반영한 값이 다릅니다`, `배당 ${v.base}, 증감 ${(v.d1 || 0) + (v.d2 || 0)}이면 ${t}인데 ‘계’는 ${v.total}`, at(r, b), BASIS.self, '증감 시수나 편성 시수를 고칩니다.'); }
+          if (v.h1 != null && v.h2 != null && v.total != null) { read++; const e = v.h1 + v.h2 !== v.total && fix(A, 'rowsum', `${b.grade}학년 ${r.name}: 학기 합이 맞지 않습니다`, `1학기 ${v.h1} + 2학기 ${v.h2} = ${v.h1 + v.h2}인데 ‘계’는 ${v.total}`, at(r, b), BASIS.self, '숫자를 다시 계산합니다.'); eq([[cel(r, b, 'h1'), 1], [cel(r, b, 'h2'), 1], [cel(r, b, 'total'), -1]], e); }
+          if (r.kind === 'subject' && v.base != null && v.total != null && (v.d1 != null || v.d2 != null)) { const t = v.base + (v.d1 || 0) + (v.d2 || 0); const e = t !== v.total && fix(A, 'diffsum', `${b.grade}학년 ${r.name}: 증감 시수를 반영한 값이 다릅니다`, `배당 ${v.base}, 증감 ${(v.d1 || 0) + (v.d2 || 0)}이면 ${t}인데 ‘계’는 ${v.total}`, at(r, b), BASIS.self, '증감 시수나 편성 시수를 고칩니다.'); eq([...['base', 'd1', 'd2'].filter((k) => v[k] != null).map((k) => [cel(r, b, k), 1]), [cel(r, b, 'total'), -1]], e); }
           if (r.kind === 'subject' && v.base && v.total != null && v.base - v.total > v.base * 0.2) chk(A, 'over', `${b.grade}학년 ${r.name}: 한 과목에서 ${v.base - v.total}시간을 줄였습니다`, `${v.base} → ${v.total}`, at(r, b), BASIS.over, '성취기준을 모두 가르칠 수 있는지 확인합니다.');
           if (r.kind === 'activity' && v.h1 && v.h2 && b.grade === grade && (!name || same(r.name, name))) fix(A, 'actsplit', `“${r.name}”이 1·2학기에 모두 편성되어 있습니다`, `1학기 ${v.h1}시간, 2학기 ${v.h2}시간`, at(r, b), BASIS.sem, '한 학기에만 편성합니다.');
         }
         const sum = S.rows.find((r) => r.kind === 'sum');
         if (sum) for (const [k, lab] of [['h1', '1학기'], ['h2', '2학기'], ['total', '계']]) {
           const s = core.reduce((a, r) => a + (r.vals[b.grade][k] || 0), 0), t = sum.vals[b.grade][k];
-          if (t != null && s !== t) fix(A, 'colsum', `${b.grade}학년 교과 소계(${lab})가 맞지 않습니다`, `교과를 더하면 ${s}인데 소계는 ${t}`, `${SCH} > ${b.grade}학년 소계`, BASIS.self, '숫자를 다시 계산합니다.');
+          if (t == null) continue; const e = s !== t && fix(A, 'colsum', `${b.grade}학년 교과 소계(${lab})가 맞지 않습니다`, `교과를 더하면 ${s}인데 소계는 ${t}`, `${SCH} > ${b.grade}학년 소계`, BASIS.self, '숫자를 다시 계산합니다.');
+          eq([...core.filter((r) => r.vals[b.grade][k] != null).map((r) => [cel(r, b, k), 1]), [cel(sum, b, k), -1]], e);
         }
         const cs = S.rows.find((r) => r.kind === 'cSum'), gr = S.rows.find((r) => r.kind === 'grand');
         if (sum && cs && gr) for (const [k, lab] of [['h1', '1학기'], ['h2', '2학기'], ['total', '계']]) {
           const x = sum.vals[b.grade][k], y = cs.vals[b.grade][k], z = gr.vals[b.grade][k];
-          if (x != null && y != null && z != null && x + y !== z) fix(A, 'grand', `${b.grade}학년 연간 수업 시간 수(${lab})가 맞지 않습니다`, `교과 ${x} + 창의적 체험활동 ${y} = ${x + y}인데 ${z}로 적힘`, SCH, BASIS.self, '숫자를 다시 계산합니다.');
+          if (x == null || y == null || z == null) continue; const e = x + y !== z && fix(A, 'grand', `${b.grade}학년 연간 수업 시간 수(${lab})가 맞지 않습니다`, `교과 ${x} + 창의적 체험활동 ${y} = ${x + y}인데 ${ro(z)} 적힘`, SCH, BASIS.self, '숫자를 다시 계산합니다.');
+          eq([[cel(sum, b, k), 1], [cel(cs, b, k), 1], [cel(gr, b, k), -1]], e);
         }
       }
       if (!read) return un(A, 'sch', '편성표의 숫자를 읽지 못했습니다', '', SCH, BASIS.range, '직접 확인해 주세요.');
@@ -306,9 +315,12 @@
           if (t < lo) fix(A, 'range', art ? `${josa(g, '이', '가')} 기준 시수보다 ${base - t}시간 적습니다` : `${g} 합계 ${t}시간이 허용 범위(${lo}~${hi})보다 적습니다`, `${bk === 34 ? '3~4' : '5~6'}학년군 합계 ${t}시간, 기준 ${base}시간`, `${SCH} > ${g}`, art ? BASIS.arts : BASIS.range, '시수를 다시 배분합니다.');
           else if (t > hi) fix(A, 'range', `${g} 합계 ${t}시간이 허용 범위(${lo}~${hi})보다 많습니다`, `${bk === 34 ? '3~4' : '5~6'}학년군 합계 ${t}시간, 기준 ${base}시간`, `${SCH} > ${g}`, BASIS.range, '시수를 다시 배분합니다.');
           const cell = (g === '창의적 체험활동' ? [cre] : core.filter((r) => r.group === g)).filter((r) => r && r.groupTotal != null), cs = new Set(cell.map((r) => r.groupCell));
-          if (cs.size === 1 && cell[0].groupTotal !== t) fix(A, 'bandsum', `${g}의 학년군 시수 합계가 맞지 않습니다`, `두 학년을 더하면 ${t}인데 ${cell[0].groupTotal}로 적힘`, `${SCH} > ${g}`, BASIS.self, '합계를 고칩니다.');
+          if (cs.size !== 1) continue; const e = cell[0].groupTotal !== t && fix(A, 'bandsum', `${g}의 학년군 시수 합계가 맞지 않습니다`, `두 학년을 더하면 ${t}인데 ${ro(cell[0].groupTotal)} 적힘`, `${SCH} > ${g}`, BASIS.self, '합계를 고칩니다.');
+          const rs = g === '창의적 체험활동' ? [cre] : core.filter((r) => r.group === g);
+          eq([...rs.flatMap((r) => S.blocks.filter((b) => r.vals[b.grade].total != null).map((b) => [cel(r, b, 'total'), 1])), [put('G|' + g, cell[0].groupTotal, `${g} ‘학년군 합계’`, `${SCH} > ${g}`), -1]], e);
         }
       }
+      roots(A, val, eqs);
       // 서식1과 비교
       if (B) {
         const acts = core.filter((r) => r.kind === 'activity' && (r.vals[B.grade].h1 || r.vals[B.grade].h2));
@@ -321,7 +333,7 @@
           if (sem) {
             const h = v['h' + sem] || 0, o = v['h' + (3 - sem)] || 0;
             if (!h && o) fix(A, 'actsem', `편성표에는 ${3 - sem}학기에 편성되어 있습니다`, `신청서: ${sem}학기`, SCH, BASIS.self, '운영 학기를 맞춥니다.');
-            else if (H != null && h !== H) fix(A, 'acthours', `편성표의 시수(${h}시간)가 운영 시수(${H}시간)와 다릅니다`, '', SCH, BASIS.self, '시수를 맞춥니다.');
+            else if (H != null && h !== H) Object.assign(fix(A, 'acthours', `편성표의 시수(${h}시간)가 운영 시수(${H}시간)와 다릅니다`, '', SCH, BASIS.self, '시수를 맞춥니다.'), { alt: h, src: '편성표' });
           }
           if (F.subjects && F.subjects.length && me.group && !F.subjects.some((s) => GROUPS[s] === me.group)) fix(A, 'acthost', `편성표에는 ${me.group}에 넣었는데 편성 교과는 ${F.subjects.join(', ')}입니다`, '', SCH, BASIS.self, '편성 교과를 맞춥니다.');
         }
@@ -332,7 +344,7 @@
         if (Object.keys(memo).length > 1) {
           const diff = [];
           for (const r of core) if (r.kind === 'subject') { const v = r.vals[B.grade], t = sem ? v['d' + sem] || 0 : (v.d1 || 0) + (v.d2 || 0), w = memo[r.subject] || 0; if (Math.min(t, 0) !== w) diff.push(`${r.subject}: 신청서 ${w}, 편성표 ${t}`); }
-          if (diff.length) fix(A, 'memo', '기타 특이사항의 감축 시수가 편성표와 다릅니다', diff.join(' / '), `${S1} > 기타 특이사항`, BASIS.self, '두 곳의 감축 시수를 맞춥니다.');
+          if (diff.length) Object.assign(fix(A, 'memo', '기타 특이사항의 감축 시수가 편성표와 다릅니다', diff.join(' / '), `${S1} > 기타 특이사항`, BASIS.self, '두 곳의 감축 시수를 맞춥니다.'), { diff: diff.map((x) => x.split(':')[0]).join() });
         }
         // 편성표 아래 설명 글("국어 12, 사회 8 … 감축")과 비교
         for (const p of d.L.paras) {
@@ -341,10 +353,55 @@
           if (Object.keys(say).length < 2) continue;
           const diff = [];
           for (const r of core) if (r.kind === 'subject') { const v = r.vals[B.grade], t = -Math.min(sem ? v['d' + sem] || 0 : (v.d1 || 0) + (v.d2 || 0), 0), w = say[r.subject] || 0; if (t !== w) diff.push(`${r.subject}: 설명 ${w}시간, 편성표 ${t}시간`); }
-          if (diff.length) fix(A, 'note', '편성표 설명 글의 감축 시수가 표와 다릅니다', diff.join(' / '), `${SCH} > 설명 글`, BASIS.self, '설명 글과 표의 감축 시수를 맞춥니다.');
+          if (diff.length) Object.assign(fix(A, 'note', '편성표 설명 글의 감축 시수가 표와 다릅니다', diff.join(' / '), `${SCH} > 설명 글`, BASIS.self, '설명 글과 표의 감축 시수를 맞춥니다.'), { diff: diff.map((x) => x.split(':')[0]).join() });
         }
       }
       if (out.length === n0) ok(A, 'ok8', '시수 합계가 맞고, 20% 증감 범위와 체육·예술 기준을 지켰습니다');
+    }
+
+    /* 같은 원인에서 나온 지적을 하나로 묶는다. 묶인 지적은 kids에 그대로 남는다. */
+    function bundle(kids, id, title, detail, where, basis, how) {
+      const at = out.indexOf(kids[0]), lead = { level: 'fix', area: kids[0].area, id, title, detail, where, basis, how, kids };
+      out[at] = lead; for (const k of kids.slice(1)) out.splice(out.indexOf(k), 1);
+    }
+    function roots(A, val, eqs) {
+      const now = new Map([...val].map(([k, x]) => [k, x.v])), left = (e) => e.terms.reduce((a, [k, c]) => a + c * now.get(k), 0);
+      const found = [], done = new Set();
+      for (let n = 0; n < 12; n++) {
+        const cand = new Map();
+        for (const e of eqs) { const d = left(e); if (d) for (const [k, c] of e.terms) {
+          const old = now.get(k), v = old - d / c; if ((v < 0 && !/\|d[12]$/.test(k)) || cand.has(k + '=' + v)) continue;
+          const mine = eqs.filter((x) => x.terms.some((t) => t[0] === k)), bad = mine.filter(left);
+          now.set(k, v); const good = bad.filter((x) => !left(x)), net = good.length - mine.filter((x) => left(x) && !bad.includes(x)).length; now.set(k, old);
+          cand.set(k + '=' + v, { k, v, net, good });
+        } }
+        const all = [...cand.values()], top = all.filter((c) => c.net >= 2 && c.net === Math.max(...all.map((x) => x.net)));
+        const best = top.find((c) => !top.some((x) => x !== c && x.good.some((g) => c.good.includes(g))));   // 원인이 둘로 갈리면 정하지 않는다
+        if (!best) break;
+        now.set(best.k, best.v); found.push(best);
+      }
+      if (eqs.some((e) => !e.item && left(e))) return;   // 맞던 식이 깨지는 추정은 쓰지 않는다
+      for (const f of found) {
+        const kids = f.good.map((e) => e.item).filter((i) => i && !done.has(i)); kids.forEach((i) => done.add(i)); if (!kids.length) continue;
+        const c = val.get(f.k); if (now.get(f.k) !== f.v) continue;
+        bundle(kids, 'cell', `편성표 숫자가 틀린 것 같습니다: ${c.name} ${c.v} → ${f.v}`, `이 칸을 ${ro(f.v)} 고치면 이 숫자가 들어간 다른 계산도 맞습니다.`, c.where, BASIS.self, `계획한 시수를 확인하고 ${c.v} → ${ro(f.v)} 고칩니다.`);
+      }
+    }
+    function causes() {
+      const get = (...ids) => out.filter((i) => ids.includes(i.id) && i.level === 'fix');
+      const hs = get('contentsum', 'total', 'acthours');
+      if (hs.length > 1 && new Set(hs.map((i) => i.alt)).size === 1) {
+        const v = hs[0].alt, kids = [...hs, ...get('den').filter((i) => i.dens.length === 1 && i.dens[0] === v)];
+        bundle(kids, 'hourmix', `운영 시수 ${H}시간이 문서의 다른 곳과 다릅니다`, `${hs.map((i) => i.src).join(', ')}에는 ${v}시간으로 되어 있습니다.`, `${S1} > 운영 시수`, BASIS.self, `${v}시간이 맞는지 확인하고 한쪽으로 맞춥니다.`);
+      }
+      for (const [ids, id, what, W] of [[['ulost', 'ughost'], 'ucodes', '지도계획', W4], [['elost', 'eghost'], 'ecodes', '평가계획', W5]]) {
+        const k = get(...ids); if (k.length === 2) bundle(k, id, `${what}의 성취기준 번호가 목록과 다릅니다`, `번호를 잘못 적어 한쪽은 빠지고 한쪽은 남은 것으로 보입니다.`, W, BASIS.self, '성취기준 목록과 번호를 맞춥니다.');
+      }
+      for (const code of new Set(get('stdtext').map((i) => i.code))) {
+        const k = get('stdtext').filter((i) => i.code === code);
+        if (k.length > 1) bundle(k, 'stdmix', `${code}의 문장이 문서 안에서 서로 다릅니다`, k[0].detail, k[0].where, BASIS.self, '성취기준 목록, 지도계획, 평가계획의 문장을 똑같이 맞춥니다.');
+      }
+      const cuts = get('memo', 'note'); if (cuts.length > 1 && new Set(cuts.map((i) => i.diff)).size === 1) bundle(cuts, 'cutmix', '글로 적은 감축 시수가 편성표와 다릅니다', cuts[0].detail, `${S1} > 기타 특이사항, ${SCH} > 설명 글`, BASIS.self, '편성표와 글의 감축 시수를 맞춥니다.');
     }
 
     /* 8. 체크리스트 */
@@ -356,6 +413,7 @@
       if (x.length) chk(A8, 'clx', `체크리스트에 X로 표시한 항목이 ${x.length}개 있습니다`, x.map((c) => `“${cut(c.item, 30)}”`).join(' '), '체크리스트', BASIS.form6, '보완 계획을 확인합니다.');
       if (!blank.length && !x.length) ok(A8, 'ok9', `체크리스트 ${C.length}칸이 모두 채워져 있습니다`);
     }
+    causes();
     return { items: out, info: { name, grade, sem, hours: H, subjects: F.subjects || [], school: d.school } };
   }
 

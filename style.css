@@ -17,8 +17,10 @@ button.link{border:0;padding:0;background:none;color:var(--main);text-decoration
 .drop input{position:absolute;opacity:0;width:1px;height:1px}
 .drop:hover,.drop.over,.drop:focus-within{border-color:var(--main);background:#eef4fc}
 .has .drop{padding:12px 16px}
-.status{white-space:pre-line;min-height:1.6em;margin:8px 0;color:var(--soft)}
-.status.bad{color:var(--fix)}
+.status{min-height:1.6em;margin:8px 0;color:var(--soft)}
+.status p{margin:2px 0}
+.status .bad{color:var(--fix)}
+.status button{padding:1px 10px;margin-left:8px;color:var(--main);border-color:var(--main)}
 .work{display:grid;grid-template-columns:250px minmax(0,1fr) 380px;gap:20px;align-items:start}
 .files{display:flex;flex-direction:column;gap:8px}
 .file{white-space:normal;display:block;width:100%;text-align:left;padding:10px 12px}
@@ -40,6 +42,12 @@ button.link{border:0;padding:0;background:none;color:var(--main);text-decoration
 .area>h3{padding-bottom:4px;border-bottom:2px solid var(--line)}
 .item{padding:12px 0;border-bottom:1px solid var(--line)}
 .item:last-child{border-bottom:0}
+.item details{margin-top:4px}
+.item summary{cursor:pointer;color:var(--main);font-size:.9rem;width:fit-content}
+.item details ul{margin:4px 0 0;padding-left:20px;font-size:.9rem;color:#3b4655}
+.order{display:flex;gap:12px;align-items:center;margin-top:12px;font-size:.9rem;color:var(--soft)}
+.order button{padding:2px 10px;font-size:.9rem}
+.order button[aria-pressed=true]{border-color:var(--main);color:var(--main);font-weight:600}
 .item .t{display:flex;gap:8px;align-items:baseline}
 .item .t strong{font-weight:600}
 .item p{margin-top:2px}
@@ -52,10 +60,16 @@ button.link{border:0;padding:0;background:none;color:var(--main);text-decoration
 .item input[type=text]{flex:1 1 220px;font:inherit;font-size:.9rem;padding:4px 8px;border:1px solid var(--line);border-radius:6px}
 .none{padding:20px 0;color:var(--soft)}
 .opinion{position:sticky;top:16px}
-.opinion textarea{width:100%;height:min(60vh,620px);margin:10px 0 6px;padding:10px;font:inherit;font-size:.92rem;border:1px solid var(--line);border-radius:6px;resize:vertical}
-.row{display:flex;gap:8px;margin-top:8px}
+.opinion textarea{width:100%;height:calc(100vh - 210px);min-height:220px;margin:10px 0 6px;padding:10px;font:inherit;font-size:.92rem;border:1px solid var(--line);border-radius:6px;resize:vertical}
+.ohead{display:flex;align-items:center;gap:8px}
+.ohead h2{margin-right:auto}
+.narrow{display:none}
 footer{padding:8px 24px 28px;text-align:center}
 .paper{display:none}
-@media (max-width:1280px){.work{grid-template-columns:220px minmax(0,1fr)}.opinion{grid-column:1/-1;position:static}}
+@media (max-width:1280px){.work{grid-template-columns:220px minmax(0,1fr)}.narrow{display:inline-block}
+.opinion{display:none;position:fixed;z-index:5;top:0;right:0;bottom:0;width:min(460px,100%);border-radius:0;border-width:0 0 0 1px;box-shadow:-8px 0 24px rgba(20,30,50,.18);overflow:auto}
+.op-open .opinion{display:block}
+.float{position:fixed;right:20px;bottom:20px;z-index:4;padding:10px 18px;box-shadow:0 4px 14px rgba(20,30,50,.25)}
+.has main{padding-bottom:80px}}
 @media (max-width:760px){main{padding:14px}.work{grid-template-columns:minmax(0,1fr)}.fields{grid-template-columns:1fr 1fr}.top{padding:14px}}
-@media print{body{background:#fff}.top,.drop,.status,.work,footer{display:none!important}main{padding:0}.paper{display:block;margin:0;font:11pt/1.7 "Malgun Gothic","맑은 고딕",sans-serif;white-space:pre-wrap}}
+@media print{body{background:#fff}.top,.drop,.status,.work,.float,footer{display:none!important}main{padding:0}.paper{display:block;margin:0;font:11pt/1.7 "Malgun Gothic","맑은 고딕",sans-serif;white-space:pre-wrap}}

@@ -19,3 +19,5 @@
 - `js/rules.js`: 점검 규칙. 지침이 바뀌면 위쪽의 기준값(`STD`)과 근거(`BASIS`)를 고칩니다.
 - `js/app.js`, `index.html`, `style.css`: 화면
 - `tests/run.js`: 시험. `node tests/run.js <지적이 없어야 하는 신청서 폴더>`
+
+고친 파일을 올릴 때는 `index.html`의 `?v=` 숫자를 하나 올립니다. 그래야 브라우저가 예전 파일을 쓰지 않습니다.

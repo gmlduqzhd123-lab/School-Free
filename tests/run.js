@@ -5,7 +5,7 @@ const fs = require('fs'), path = require('path');
 const R = require('../js/reader.js'), X = require('../js/extract.js'), Q = require('../js/rules.js');
 const dir = process.argv[2]; if (!dir) { console.log('신청서 폴더를 적어 주세요.'); process.exit(2); }
 const nos = X.nos, clone = (o) => JSON.parse(JSON.stringify(o));
-const run = (d, o) => Q.check(X.extract(d), o);
+const run = (d, o) => { const r = Q.check(X.extract(d), o); r.tops = r.items; r.items = r.items.flatMap((i) => [i, ...(i.kids || [])]); return r; };
 const tables = (d) => { const o = []; (function g(bs) { for (const b of bs) if (b.type === 'table') { o.push(b); b.cells.forEach((c) => g(c.blocks)); } })(d.blocks); return o; };
 const ps = (bs) => bs.flatMap((b) => (b.type === 'p' ? [b] : b.cells.flatMap((c) => ps(c.blocks))));
 const own = (c) => c.blocks.filter((b) => b.type === 'p').map((b) => b.text).join('\n');
@@ -92,6 +92,17 @@ const VARY = [
     const bad = [];
     for (const [f, d] of docs) { const c = clone(d); n++; try { fn(c); const b = run(c).items.filter((i) => i.level === 'fix' || i.level === 'unread'); if (b.length) bad.push(f.match(/\d(?=학년)/) + ': ' + b.map((i) => i.title + ' ' + i.detail).join(' / ').slice(0, 200)); } catch (e) { bad.push(e.message); } }
     if (bad.length) fail += bad.length; console.log(`${bad.length ? '실패' : '통과'}  모양만 다름: ${name}${bad.length ? '\n      ' + bad.join('\n      ') : ''}`);
+  }
+  // 원인 묶기: 틀린 칸 하나는 지적 하나로 묶이고, 원래 값을 되찾아야 한다
+  const G = (d, r, k, v) => { const c = at(SC(d), r, k), o = nos(own(c)); set(c, String(v)); return o; };
+  const ONE = [
+    ['체육 계', 'cell', (d) => G(d, cell(SC(d), /^체육$/).row, 10, 90)], ['수학 1학기', 'cell', (d) => G(d, cell(SC(d), /^수학$/).row, 7, 60)],
+    ['영어 계(뒤 학년)', 'cell', (d) => G(d, cell(SC(d), /^영어$/).row, 16, 80)], ['연간 2학기', 'cell', (d) => G(d, cell(SC(d), /^연간수업/).row, 9, 480)],
+    ['운영 시수', 'hourmix', (d) => { set(right(F1(d), /^운영시수$/), '20시간'); }]];
+  for (const [name, id, brk] of ONE) for (const [f, d] of docs) {
+    const c = clone(d), old = brk(c), T = run(c).tops.filter((i) => i.level === 'fix' && i.id !== 'range'); n++;
+    const okay = T.length === 1 && T[0].id === id && (!old || T[0].title.endsWith('→ ' + old.replace(',', '')));
+    if (!okay) fail++; console.log(`${okay ? '통과' : '실패'}  한 묶음: ${name} ${f.match(/\d(?=학년)/)}학년${okay ? '' : ' ' + T.map((i) => i.id + ' ' + i.title).join(' / ')}`);
   }
   // 여러 신청서 비교
   const info = (a) => Object.assign({ school: 'ㄱ초', name: '가', grade: 3, sem: 1, hours: 29, file: 'x' }, a);

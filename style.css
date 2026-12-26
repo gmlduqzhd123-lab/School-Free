@@ -32,7 +32,7 @@ button.link{border:0;padding:0;background:none;color:var(--main);text-decoration
 .t-fix{color:var(--fix);background:var(--fixbg)}.t-check{color:var(--check);background:var(--checkbg)}.t-unread{color:var(--unread);background:var(--unreadbg)}.t-pass{color:var(--pass);background:var(--passbg)}.t-human{color:var(--human);background:var(--humanbg)}
 .detail,.opinion{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
 .detail>.head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
-.fields{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1.4fr;gap:10px;margin:14px 0 4px}
+.fields{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0 4px}
 .fields label{font-size:.85rem;color:var(--soft)}
 .fields input{display:block;width:100%;font:inherit;color:var(--ink);padding:5px 8px;border:1px solid var(--line);border-radius:6px}
 .fields input.changed{border-color:var(--check);background:var(--checkbg)}
@@ -60,7 +60,9 @@ button.link{border:0;padding:0;background:none;color:var(--main);text-decoration
 .item input[type=text]{flex:1 1 220px;font:inherit;font-size:.9rem;padding:4px 8px;border:1px solid var(--line);border-radius:6px}
 .none{padding:20px 0;color:var(--soft)}
 .opinion{position:sticky;top:16px}
-.opinion textarea{width:100%;height:calc(100vh - 210px);min-height:220px;margin:10px 0 6px;padding:10px;font:inherit;font-size:.92rem;border:1px solid var(--line);border-radius:6px;resize:vertical}
+.opinion textarea{width:100%;height:calc(100vh - 250px);min-height:220px;margin:10px 0 6px;padding:10px;font:inherit;font-size:.92rem;border:1px solid var(--line);border-radius:6px;resize:vertical}
+#edited.stale,#oldpart{color:var(--fix)}
+.sum{margin-top:14px;font-weight:600}
 .ohead{display:flex;align-items:center;gap:8px}
 .ohead h2{margin-right:auto}
 .narrow{display:none}

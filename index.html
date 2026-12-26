@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'">
 <meta name="robots" content="noindex">
 <title>학교자율시간 활동 신청서 점검기</title>
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header class="top">
@@ -36,9 +36,11 @@
         <button type="button" id="print">인쇄</button>
         <button type="button" id="closeop" class="narrow">닫기</button>
       </div>
+      <div id="scope" class="order" role="group" aria-label="의견서 범위" hidden></div>
       <p class="hint">‘의견서에 넣기’로 고른 항목이 모입니다. 여기서 바로 고쳐 쓸 수 있습니다.</p>
+      <p id="oldpart" class="hint stale" hidden></p>
+      <p id="edited" class="hint" hidden><span id="editedText"></span><button type="button" id="regen" class="link">처음부터 다시 만들기</button></p>
       <textarea id="opinion" spellcheck="false" aria-label="검토 의견서 내용"></textarea>
-      <p id="edited" class="hint" hidden>직접 고친 내용이 있어 자동으로 바뀌지 않습니다. <button type="button" id="regen" class="link">처음부터 다시 만들기</button></p>
     </aside>
   </div>
   <button type="button" id="openop" class="main narrow float" aria-controls="side" hidden>의견서 보기</button>
@@ -46,9 +48,9 @@
 </main>
 <footer>점검 결과는 참고 자료입니다. 최종 판단은 검토자가 합니다.</footer>
 
-<script src="js/reader.js?v=2"></script>
-<script src="js/extract.js?v=2"></script>
-<script src="js/rules.js?v=2"></script>
-<script src="js/app.js?v=2"></script>
+<script src="js/reader.js?v=3"></script>
+<script src="js/extract.js?v=3"></script>
+<script src="js/rules.js?v=3"></script>
+<script src="js/app.js?v=3"></script>
 </body>
 </html>

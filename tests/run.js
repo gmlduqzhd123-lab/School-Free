@@ -104,6 +104,23 @@ const VARY = [
     const okay = T.length === 1 && T[0].id === id && (!old || T[0].title.endsWith('→ ' + old.replace(',', '')));
     if (!okay) fail++; console.log(`${okay ? '통과' : '실패'}  한 묶음: ${name} ${f.match(/\d(?=학년)/)}학년${okay ? '' : ' ' + T.map((i) => i.id + ' ' + i.title).join(' / ')}`);
   }
+  // 지난 결과와 비교
+  const cmp = (a, b) => { const r = Q.compare(run(a).tops, run(b).tops); return ['fixed', 'left', 'added', 'unknown'].map((k) => r[k].length).join(); };
+  for (const [name, id, brk] of BREAK) {
+    const miss = [];
+    for (const [f, d] of docs) {
+      const c = clone(d); brk(c); n++; const k = run(c).tops.filter((i) => ['fix', 'check', 'unread'].includes(i.level)).length, base = run(d).tops.filter((i) => i.level === 'check').length;
+      const a = cmp(c, d), b = cmp(c, c), e = cmp(d, c); if (base) continue;
+      if (a !== `${k},0,0,0` || b !== `0,${k},0,0` || e !== `0,0,${k},0`) miss.push(`${f.match(/\d(?=학년)/)}: ${a} / ${b} / ${e} (${k})`);
+    }
+    if (miss.length) fail += miss.length; console.log(`${miss.length ? '실패' : '통과'}  비교: ${name}${miss.length ? ' ' + miss.join(' ; ') : ''}`);
+  }
+  const D0 = docs[0][1], mk = (...f) => { const c = clone(D0); f.forEach((g) => g(c)); return c; };
+  const pe = (v) => (d) => G(d, cell(SC(d), /^수학$/).row, 10, v), en = (d) => G(d, cell(SC(d), /^영어$/).row, 16, 80), cutS = (d) => { const t = SC(d); (function g(bs) { for (let i = bs.length - 1; i >= 0; i--) { if (bs[i] === t) bs.splice(i, 1); else if (bs[i].type === 'table') bs[i].cells.forEach((c) => g(c.blocks)); } })(d.blocks); };
+  const miss = (...ns) => (d) => ns.forEach((k) => { const c = less(d)[k], t = UN(d).find((t) => t.cells.includes(c)); t.cells = t.cells.filter((x) => x !== c); });
+  for (const [name, a, b, want] of [['값만 바뀌면 남음', mk(pe(130)), mk(pe(131)), '0,1,0,0'], ['다른 칸이 틀리면 고쳐짐과 새로 생김', mk(pe(131)), mk(en), '1,0,1,0'], ['빠진 차시를 일부만 고침', mk(miss(2, 5)), mk(miss(6)), '0,1,0,0'], ['편성표를 빼면 확인 못 함', mk(pe(131)), mk(cutS), '0,0,1,1']]) {
+    const r = cmp(a, b); n++; if (r !== want) fail++; console.log(`${r === want ? '통과' : '실패'}  비교: ${name} ${r === want ? '' : r + ' 기대 ' + want}`);
+  }
   // 여러 신청서 비교
   const info = (a) => Object.assign({ school: 'ㄱ초', name: '가', grade: 3, sem: 1, hours: 29, file: 'x' }, a);
   const cr = (l) => Q.cross(l.map(info)).flat().map((i) => i.id + i.level).join(',');

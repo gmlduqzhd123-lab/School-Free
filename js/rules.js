@@ -414,7 +414,7 @@
       if (!blank.length && !x.length) ok(A8, 'ok9', `체크리스트 ${C.length}칸이 모두 채워져 있습니다`);
     }
     causes();
-    return { items: out, info: { name, grade, sem, hours: H, subjects: F.subjects || [], school: d.school } };
+    return { items: out, info: { name, grade, sem, hours: H, subjects: F.subjects || [], school: F.school !== undefined ? F.school : d.school } };
   }
 
   /* 여러 신청서를 함께 볼 때만 알 수 있는 것: 같은 학교의 활동명, 학기별 시수, 활동 수 */
@@ -431,6 +431,23 @@
     return out;
   }
 
+  /* 지난 파일의 지적과 새 파일의 지적을 비교한다. 새 파일에서 그 부분을 읽지 못했으면 고쳐진 것으로 보지 않는다. */
+  const MANY = new Set('cell rowsum diffsum colsum grand bandsum range over elevel esame ecopy emethod ewhen esem ehow elesson enocode stdtext stdmix stdend nocontent notopic samecontent rev dupcode code nog'.split(' '));
+  function compare(prev, now) {
+    const todo = (l) => l.filter((i) => ['fix', 'check', 'unread'].includes(i.level) && i.area !== '여러 신청서 비교');
+    // 학년과 성취기준 번호는 남기고, 바뀔 수 있는 숫자만 지운 이름
+    const nameOf = (i) => i.id + '|' + (i.id === 'cell' ? i.title.replace(/ \d+ → \d+$/, '') : i.title.replace(/\[[^\]]*\]|\d학년|\d학기|\d+/g, (m) => (/^\d+$/.test(m) ? '#' : m)).replace(/#(, #)+/g, '#'));
+    const parts = (i) => [i, ...(i.kids || [])];
+    const same = (a, b) => {
+      if (a.id === 'cell' && b.id === 'cell') return nameOf(a) === nameOf(b);
+      return parts(a).some((x) => parts(b).some((y) => nameOf(x) === nameOf(y) || (x.id === y.id && !MANY.has(x.id))));
+    };
+    const P = todo(prev), N = todo(now), blind = new Set(N.filter((i) => i.level === 'unread').map((i) => i.area));
+    const left = N.filter((n) => P.some((p) => same(p, n))), gone = P.filter((p) => !N.some((n) => same(p, n)));
+    const unknown = gone.filter((p) => p.level !== 'unread' && blind.has(p.area));
+    return { fixed: gone.filter((p) => !unknown.includes(p)), unknown, left, was: P.length - gone.length, added: N.filter((n) => !left.includes(n)) };
+  }
+
   /* 규칙으로 판단할 수 없어 검토자가 직접 보는 항목 */
   const HUMAN = [
     ['필요성과 목표', '왜 이 활동이 필요한지, 무엇을 기르려는지가 분명한가?', BASIS.form2],
@@ -443,5 +460,5 @@
     ['헌법 가치', '헌법 이념과 가치에 어긋나는 내용은 없는가?', BASIS.neutral],
   ].map(([title, detail, basis], i) => ({ level: 'human', area: '직접 확인', id: 'h' + i, title, detail, basis, where: '', how: '' }));
 
-  return { check, cross, HUMAN, STD, BASIS };
+  return { check, cross, compare, HUMAN, STD, BASIS };
 });

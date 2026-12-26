@@ -1,0 +1,14 @@
+# 학교에서 받은 신청서와 검토 결과는 저장소에 올리지 않는다.
+*.hwp
+*.hwpx
+*.hwt
+*.pdf
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.zip
+*.json
+!tests/template-lines.json
+받은 신청서/
+검토 결과/

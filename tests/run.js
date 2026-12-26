@@ -60,6 +60,7 @@ const BREAK = [
   ['교과 소계 틀림', 'colsum', (d) => { const t = SC(d), c = t.cells.filter((c) => /^소계$/.test(nos(own(c))))[0]; set(at(t, c.row, 10), '880'); }],
   ['편성표 활동 시수 다름', 'acthours', (d) => { const t = SC(d), c = t.cells.find((c) => c.col === 2 && /^디지털/.test(nos(own(c)))); for (const k of [7, 13]) { const x = at(t, c.row, k); if (/\d/.test(own(x))) set(x, '25'); } }],
   ['기타의 감축 시수 다름', 'memo', (d) => { const c = right(F1(d), /^기타/); set(c, own(c).replace(/사회\s*-8/, '사회 -6')); }],
+  ['편성표 설명 글의 감축 시수 다름', 'note', (d) => swap(d.blocks, '사회 8, ', '')],
   ['체크리스트 비움', 'clblank', (d) => { const t = find(d, /^평가지표$/); set(at(t, 1, 3), ''); set(at(t, 2, 3), ''); }],
 ];
 // 표 모양만 다르고 내용은 맞는 경우. '수정 필요'가 나오면 안 된다.

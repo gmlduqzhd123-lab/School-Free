@@ -334,6 +334,15 @@
           for (const r of core) if (r.kind === 'subject') { const v = r.vals[B.grade], t = sem ? v['d' + sem] || 0 : (v.d1 || 0) + (v.d2 || 0), w = memo[r.subject] || 0; if (Math.min(t, 0) !== w) diff.push(`${r.subject}: 신청서 ${w}, 편성표 ${t}`); }
           if (diff.length) fix(A, 'memo', '기타 특이사항의 감축 시수가 편성표와 다릅니다', diff.join(' / '), `${S1} > 기타 특이사항`, BASIS.self, '두 곳의 감축 시수를 맞춥니다.');
         }
+        // 편성표 아래 설명 글("국어 12, 사회 8 … 감축")과 비교
+        for (const p of d.L.paras) {
+          const s = dots(p.text), k = s.indexOf('감축'); if (p.table || k < 0) continue;
+          const say = {}; for (const m of s.slice(0, k).matchAll(/(국어|사회|도덕|수학|과학|실과|체육|음악|미술|영어)[-−]?(\d+)(?=시간|,|·|및|와|과|\()/g)) say[m[1]] = +m[2];
+          if (Object.keys(say).length < 2) continue;
+          const diff = [];
+          for (const r of core) if (r.kind === 'subject') { const v = r.vals[B.grade], t = -Math.min(sem ? v['d' + sem] || 0 : (v.d1 || 0) + (v.d2 || 0), 0), w = say[r.subject] || 0; if (t !== w) diff.push(`${r.subject}: 설명 ${w}시간, 편성표 ${t}시간`); }
+          if (diff.length) fix(A, 'note', '편성표 설명 글의 감축 시수가 표와 다릅니다', diff.join(' / '), `${SCH} > 설명 글`, BASIS.self, '설명 글과 표의 감축 시수를 맞춥니다.');
+        }
       }
       if (out.length === n0) ok(A, 'ok8', '시수 합계가 맞고, 20% 증감 범위와 체육·예술 기준을 지켰습니다');
     }

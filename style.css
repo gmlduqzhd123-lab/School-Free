@@ -32,7 +32,8 @@ a { color:var(--main) }
 .line,.head,.railhead,.dialogHead,#bulk { justify-content:space-between }
 .row,.line,.actionbar,#actions,.exports,.links,.head,.ohead,.modalActions { flex-wrap:wrap }
 .top { padding:14px var(--gutter); background:#fff; border-bottom:1px solid var(--line); gap:18px }
-.title { flex:1 }
+.title { margin-right:auto; color:inherit; text-decoration:none; border-radius:9px; touch-action:manipulation }
+.title:hover h1,.title:focus-visible h1 { text-decoration:underline; text-underline-offset:4px }
 .year { border-radius:6px; background:#eaf1f6; color:#325975; font-size:.8rem; font-weight:700; padding:4px 8px; white-space:nowrap }
 .tools svg,.local svg { width:19px; height:19px; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; fill:none; flex:none }
 .tools button,.local { display:flex; align-items:center; justify-content:center; gap:7px }
@@ -47,6 +48,9 @@ footer { text-align:center; padding:12px var(--gutter) 28px; font-size:.82rem }
 .eyebrow { color:var(--main); font-weight:700; letter-spacing:.04em; font-size:.92rem }
 #welcome h2 { font-size:clamp(1.75rem,3.2vw,2.6rem); margin:7px 0 10px; letter-spacing:-.055em }
 #welcome p { color:var(--soft); font-size:1.08rem }
+#resumeBar { margin-bottom:16px; padding:16px 20px; background:var(--pale); border:1px solid #abd8cb; border-radius:12px }
+#resumeBar>div { margin-right:auto }
+#resumeBar .hint { margin-top:3px }
 .drop { cursor:pointer; position:relative; display:flex; justify-content:center; align-items:center; gap:clamp(32px,5vw,80px); flex:1; background:white; border-radius:18px; border:2px dashed #8cb5b1; padding:clamp(38px,7vh,80px) 30px; box-shadow:0 6px 26px #15365204; color:var(--ink) }
 .drop input { position:absolute; opacity:0; pointer-events:none; width:1px; height:1px; left:50% }
 .drop:hover,.drop.over,.drop:focus-within { background:#f1fbf8; border-color:var(--main) }
@@ -83,6 +87,7 @@ footer { text-align:center; padding:12px var(--gutter) 28px; font-size:.82rem }
 .status p { display:inline; margin-right:12px }
 .status .bad { display:block }
 .status button { min-height:28px; padding:2px 10px; color:var(--main); margin-left:9px }
+#notice:not(:empty) { position:fixed; z-index:12; bottom:32px; left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100% - 32px); padding:12px 18px; color:white; background:var(--navy); border-radius:10px; box-shadow:0 4px 18px #14365326; font-size:.93rem; text-align:center; pointer-events:none }
 .bad { color:var(--fix) }
 #metrics { display:flex; margin:10px 0; background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:var(--shadow); overflow:hidden }
 #metrics:empty,.panels:empty,#board:empty,#evidence:empty { display:none }
@@ -118,7 +123,9 @@ footer { text-align:center; padding:12px var(--gutter) 28px; font-size:.82rem }
 .work #detail:focus { outline:none }
 #rail,.opinion { position:sticky; top:14px; display:flex; flex-direction:column; max-height:calc(100dvh - 30px) }
 #rail { padding:14px 12px 10px }
+.railhead { flex-wrap:wrap; gap:4px }
 .railhead h2 { font-size:1.05rem }
+#clearFilters { margin-left:auto; font-size:.83rem }
 #num { color:var(--soft); font-size:.83rem }
 #filters { display:grid; gap:7px; margin:9px 0 10px }
 #filters select,#filters input { font-size:.86rem; padding:6px 8px }
@@ -280,6 +287,9 @@ dialog p { margin:6px 0 }
   #welcome { margin:26px auto 20px }
   #welcome h2 { font-size:1.52rem }
   #welcome p { font-size:.96rem }
+  #resumeBar { padding:14px; justify-content:center; text-align:center }
+  #resumeBar>div { flex-basis:100% }
+  #notice:not(:empty) { bottom:calc(78px + env(safe-area-inset-bottom)); padding:10px 14px; font-size:.88rem }
   .eyebrow { font-size:.82rem }
   body:not(.has) .drop { padding:26px 12px; gap:13px; flex-direction:column; text-align:center }
   .drop .art { width:134px; height:98px }
@@ -309,6 +319,7 @@ dialog p { margin:6px 0 }
   .term { padding:4px 0; gap:5px }
   #rail { display:none; position:fixed; z-index:8; inset:0 0 64px; padding:16px; max-height:none; border:0; border-radius:0 }
   .list-open #rail { display:flex }
+  #clearFilters { min-height:40px; padding:5px 8px }
   .list-open,.op-open { overflow:hidden }
   .fileRow { padding:0 12px }
   #mobilebar:not([hidden]) { position:fixed; bottom:0; left:0; right:0; z-index:9; background:white; border-top:1px solid var(--line); padding:8px 10px max(8px, env(safe-area-inset-bottom)); gap:6px; justify-content:space-between; pointer-events:auto }
@@ -352,7 +363,7 @@ dialog p { margin:6px 0 }
   body { background:#fff; font-size:10pt; color:#101820 }
   .top,footer,main>* { display:none!important }
   .has main,main { display:block; max-width:none; margin:0; padding:0 }
-  body:not(.meeting-print) .paper { display:block!important; font:11pt/1.65 "Malgun Gothic",sans-serif; white-space:pre-wrap; overflow-wrap:anywhere }
+  body.has:not(.meeting-print) .paper { display:block!important; font:11pt/1.65 "Malgun Gothic",sans-serif; white-space:pre-wrap; overflow-wrap:anywhere }
   .meeting-print #printReport { display:block!important }
   #printReport h1 { font-size:16pt; margin-bottom:10px }
   #printReport h2 { margin:18px 0 7px; font-size:12pt }

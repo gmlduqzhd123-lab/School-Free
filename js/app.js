@@ -12,7 +12,19 @@
     return e;
   }
   // 안내 줄. 줄마다 글, {bad: 글}, {text, act: [단추 이름, 할 일]} 중 하나
-  const say = (...rows) => $('#status').replaceChildren(...rows.filter(Boolean).map((r) => el('p', { className: r.bad ? 'bad' : '' }, r.bad || r.text || r, r.act && el('button', { type: 'button', on: { click: r.act[1] } }, r.act[0]))));
+  function say(...rows) {
+    const status = $('#status');
+    status.hidden = false;
+    status.replaceChildren(...rows.filter(Boolean).map((r) => el('p', { className: r.bad ? 'bad' : '' }, r.bad || r.text || r,
+      r.act && el('button', { type: 'button', on: { click: r.act[1] } }, r.act[0]))));
+  }
+  // 짧은 안내 때문에 파일 오류나 되돌리기 버튼이 사라지지 않도록 별도로 표시한다.
+  let noticeTimer;
+  function notify(message) {
+    clearTimeout(noticeTimer);
+    $('#notice').textContent = message;
+    if (message) noticeTimer = setTimeout(() => { $('#notice').textContent = ''; }, 3500);
+  }
   // 지우거나 바꾸기 전 상태를 하나 남겨 두고 되돌린다
   function snap() {
     const savedSheets = sheets.slice();
@@ -22,7 +34,7 @@
       docs.splice(0, docs.length, ...list.map(({ d, marks, over, draft, base }) => { d.marks = marks; d.over = over; if (draft === undefined) { delete d.draft; delete d.base; } else Object.assign(d, { draft, base }); return d; }));
       sheets.splice(0, sheets.length, ...savedSheets);
       school.clear(); sch.forEach((v, k) => school.set(k, v));
-      cur = was; undo = null; recheck(savedIssues); say('되돌렸습니다.');
+      cur = was || desk.shown()[0] || null; undo = null; recheck(savedIssues); say('되돌렸습니다.');
     };
   }
   const undoRow = (text) => ({ text, act: ['되돌리기', () => undo && undo()] });
@@ -34,7 +46,7 @@
     return [x.district, x.school || '학교 미확인', x.year && x.year + '학년도', x.grade && x.grade + '학년', x.sem && x.sem + '학기'].filter(Boolean).join(' ');
   };
   const reports = createReports({ el, docs, say });
-  const desk = createDesk({ el, docs, reports, current: () => cur,
+  const desk = createDesk({ el, docs, reports, notify, current: () => cur,
     choose(d) {
       if (cur !== d) { tab = d?.diff ? 'diff' : 'todo'; view = 'one'; }
       cur = d; render();
@@ -51,11 +63,12 @@
       recheck(); say(undoRow('대조 자료를 뺐습니다.'));
     },
   });
-  let busy = false;
+  let busy = false, paused = false;
   async function addFiles(list) {
     const files = [...list]; if (!files.length) return;
     if ($('#modal').open) return;
     if (busy) return say('먼저 넣은 파일을 다 읽은 뒤 다시 선택하세요.');
+    notify('');
     busy = true;
     try {
       say(`${files.length}개 파일을 읽는 중입니다…`);
@@ -88,12 +101,14 @@
           if (!(e instanceof HwpReader.ReadError)) console.error(e);
         }
       }
+      if (first || sheets.length > sheetCount) paused = false;
       if (first) { view = 'one'; cur = first; tab = first.prev ? 'diff' : 'todo'; }
       recheck(undefined, null, !!first);
       const n = added.length;
       undo = swapped.length ? before : null;
       const twins = added.filter((d) => !swapped.includes(d)).map((d) => [d, docs.find((x) => !added.includes(x) && sameApp(x, d))]).filter((t) => t[1]);
-      say(n ? `${n}개 신청서를 점검했습니다.` : '', first && !desk.shown().includes(first) && '현재 필터로 가려진 파일이 있습니다. 목록 초기화로 전체를 볼 수 있습니다.', sheets.length > sheetCount && `대조 자료 ${sheets.length - sheetCount}개 시트를 읽었습니다.`, ...bad.map((b) => ({ bad: b })),
+      if (first && !desk.shown().includes(first)) notify('현재 필터로 가려진 파일이 있습니다. ‘필터 초기화’를 누르면 전체를 볼 수 있습니다.');
+      say(n ? `${n}개 신청서를 점검했습니다.` : '', sheets.length > sheetCount && `대조 자료 ${sheets.length - sheetCount}개 시트를 읽었습니다.`, ...bad.map((b) => ({ bad: b })),
         swapped.length && undoRow(`${swapped.length}개는 같은 신청서의 새 파일로 바꾸고 의견을 이어받았습니다.${lost(swapped)}`),
         ...twins.map(([d, x]) => ({ text: `‘${d.file}’ 파일은 이미 넣은 ‘${x.file}’ 파일과 학교, 학년도, 학년, 학기와 이름이 같습니다.`, act: ['수정본으로 바꾸기', () => {
           if (!docs.includes(d) || !docs.includes(x) || !sameApp(x, d)) return say('학교, 학년도, 학년, 학기와 이름이 같은 신청서만 수정본으로 바꿀 수 있습니다.');
@@ -169,21 +184,33 @@
     const field = focusOn(key);
     if (field) field.scrollIntoView({ block: 'nearest' });
   });
+  // 첫 화면으로 오갈 때는 검토 중인 입력칸과 목록을 다시 만들지 않는다.
+  function syncScreen() {
+    const loaded = docs.length > 0 || sheets.length > 0;
+    if (!loaded) paused = false;
+    const started = loaded && !paused;
+    $('#intro').hidden = $('#welcome').hidden = started;
+    $('#status').hidden = paused && !$('#status .bad');
+    $('#resumeBar').hidden = !paused;
+    $('.resume').hidden = paused;
+    if (paused) $('#reviewCount').textContent = `검토 중인 신청서 ${docs.length}건 · 대조 자료 ${sheets.length}개`;
+    $('#drop b').textContent = paused ? '파일 추가' : '파일 선택';
+    document.body.classList.toggle('has', started);
+    $('#actions').hidden = $('#moreTools').hidden = !started;
+    $('#metrics').hidden = $('.panels').hidden = !started;
+    $('#work').hidden = $('#mobilebar').hidden = !started || !docs.length;
+    if (!started) $('#moreTools').setAttribute('aria-expanded', 'false');
+  }
   function render() {
     if (pointer) { pending = true; return; }
     pending = false;
-    const on = docs.length > 0, started = on || !!sheets.length;
+    const on = docs.length > 0;
     const focus = document.activeElement?.dataset.focus;
     if (cur && !docs.includes(cur)) cur = desk.shown()[0] || null;
     desk.refresh();
     review.evidence();
-    $('#intro').hidden = $('#welcome').hidden = started;
-    document.body.classList.toggle('has', started);
-    $('#actions').hidden = !started;
-    $('#moreTools').hidden = !started;
-    if (!started) $('#moreTools').setAttribute('aria-expanded', 'false');
+    syncScreen();
     for (const n of ['#save', '#restore', '.exports']) $(n).hidden = !on;
-    $('#work').hidden = $('#mobilebar').hidden = !on;
     $('#side').hidden = $('#openop').hidden = !cur;
     if (!on || !cur) {
       drawer(false);
@@ -300,7 +327,7 @@
     const by = tab === 'todo' && order === 'level' ? 'level' : 'area';   // 급한 순은 단계별, 문서 순은 신청서 차례
     const heads = [...new Set((by === 'level' ? items.slice().sort((x, y) => rank[x.level] - rank[y.level]) : items).map((i) => i[by]))];
     const sorter = el('div', { className: 'order' }, '보는 순서', [['level', '급한 순'], ['area', '문서 순']].map(([k, t]) => el('button', { type: 'button', 'aria-pressed': String(order === k), on: { click: () => { order = k; renderDetail(); } } }, t)));
-    $('#detail').replaceChildren(desk.navigation(), head, priority, fields, links, desk.gauge(d, family(d)),
+    $('#detail').replaceChildren(desk.navigation(), head, ...(priority ? [priority] : []), fields, links, desk.gauge(d, family(d)),
       prep, bar, ...(tab === 'todo' && items.length ? [sorter] : []),
       ...(tab === 'diff' ? compared(d) : items.length ? heads.map((a) => el('div', { className: 'area' }, el('h3', {}, by === 'level' ? LV[a] : a), items.filter((i) => i[by] === a).sort((x, y) => rank[x.level] - rank[y.level]).map((i) => card(d, i)))) : [el('p', { className: 'none' }, tab === 'todo' ? '자동 점검에서 고칠 곳을 찾지 못했습니다. ‘직접 확인’ 항목을 살펴봐 주세요.' : '해당하는 항목이 없습니다.')]));
     for (const [index, control] of [...$('#detail').querySelectorAll('select,input,summary,button')].entries()) {
@@ -477,7 +504,36 @@
     } catch (error) { say({ bad: error.message || '검토 기록을 읽지 못했습니다. 원본 파일을 확인하세요.' }); }
   };
   $('#print').addEventListener('click', () => window.print());
-  $('#reset').addEventListener('click', () => { const n = docs.length; undo = snap(); docs.length = 0; sheets.length = 0; cur = null; school.clear(); render(); say(undoRow(`신청서 ${n}개와 대조 자료를 비웠습니다.`)); });
+  $('#home').addEventListener('click', (e) => {
+    e.preventDefault();
+    if (busy) return notify('파일을 다 읽은 뒤에 첫 화면으로 이동할 수 있습니다.');
+    const alreadyHome = !$('#welcome').hidden;
+    desk.listOpen(false);
+    drawer(false);
+    paused = true;
+    syncScreen();
+    window.scrollTo(0, 0);
+    $(paused ? '#resumeReview' : '#file').focus({ preventScroll: true });
+    notify(alreadyHome ? '현재 첫 화면입니다.' : '');
+  });
+  $('#resumeReview').addEventListener('click', () => {
+    paused = false;
+    syncScreen();
+    notify('');
+    window.scrollTo(0, 0);
+    $(docs.length ? '#detail' : '#file').focus({ preventScroll: true });
+  });
+  function resetAll() {
+    if (busy) return notify('파일을 다 읽은 뒤에 목록을 비울 수 있습니다.');
+    const n = docs.length;
+    undo = snap();
+    docs.length = 0; sheets.length = 0; cur = null; school.clear();
+    render();
+    notify('');
+    say(undoRow(`신청서 ${n}개와 대조 자료를 비웠습니다.`));
+  }
+  $('#reset').addEventListener('click', resetAll);
+  $('#clearReview').addEventListener('click', resetAll);
   $('#file').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
   // 좁은 화면에서는 의견서를 옆에서 여닫는다
   function drawer(on, focus) { document.body.classList.toggle('op-open', on); if (focus) (on ? $('#opinion') : $('#openop')).focus(); }

@@ -1,6 +1,6 @@
 'use strict';
 // 목록을 거르는 조건은 화면 표시와 내보내기에만 적용한다. 원래 시수 판정은 전체 신청서를 사용한다.
-function createDesk({ el, docs, reports, current, choose }) {
+function createDesk({ el, docs, reports, notify, current, choose }) {
   const $ = (s) => document.querySelector(s);
   const button = (name, click, props = {}) => el('button', { type: 'button', ...props, on: { click } }, name);
   const badge = (s, level) => el('span', { className: 'tag t-' + level }, s);
@@ -30,6 +30,7 @@ function createDesk({ el, docs, reports, current, choose }) {
     }
   }
   function changeFilter() {
+    notify('');
     const list = shown();
     choose(list.includes(current()) ? current() : list[0] || null);
   }
@@ -69,7 +70,14 @@ function createDesk({ el, docs, reports, current, choose }) {
   for (const grade of [3, 4, 5, 6]) $('#grade').append(new Option(grade + '학년', grade));
   for (const name of Object.keys(Flow.tests)) $('#progress').append(new Option(name, name));
   Object.values(controls).forEach((c) => c.addEventListener(c === $('#search') ? 'input' : 'change', changeFilter));
-  $('#clearFilters').onclick = () => { clear(); changeFilter(); };
+  $('#clearFilters').onclick = () => {
+    if (!selected.size && !Object.values(filters()).some(Boolean)) {
+      return notify(`이미 전체 ${docs.length}건을 표시하고 있습니다. 파일을 지우려면 ‘모두 비우기’를 누르세요.`);
+    }
+    clear();
+    changeFilter();
+    notify(`검색 조건과 선택을 초기화했습니다. 전체 ${docs.length}건을 표시합니다.`);
+  };
   $('#selectAll').onchange = (e) => {
     for (const d of shown()) if (e.target.checked) selected.add(d.id); else selected.delete(d.id);
     files(shown());

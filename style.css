@@ -81,7 +81,6 @@ footer { text-align:center; padding:12px var(--gutter) 28px; font-size:.82rem }
 #reset { color:var(--soft); background:transparent; border-color:transparent; font-weight:500 }
 .exports { margin-left:auto; gap:8px }
 .exports button:not(:disabled) { border-color:#99beb7; color:var(--main) }
-.office .exports #meeting { background:var(--main); color:#fff }
 .status { margin-top:8px; font-size:.88rem; color:var(--soft); max-height:140px; overflow:auto }
 .status:empty { margin:0 }
 .status p { display:inline; margin-right:12px }
@@ -97,8 +96,8 @@ footer { text-align:center; padding:12px var(--gutter) 28px; font-size:.82rem }
 .metric.hold b { color:var(--hold) }.metric.fix b { color:var(--fix) }.metric.check b { color:var(--check) }.metric.pass b { color:var(--pass) }
 .metric[aria-pressed=true] { box-shadow:inset 0 -3px var(--main); color:var(--main); background:#edf8f5 }
 .metric:focus-visible { outline-offset:-3px }
-.office .metric { min-height:72px; gap:20px }
-.office .metric b { font-size:1.65rem }
+.office .metric { min-height:45px; gap:12px }
+.office .metric b { font-size:1.18rem }
 .panels { display:flex; gap:12px; flex-wrap:wrap; margin:10px 0 14px }
 .panels>div { flex:1 1 250px; min-width:0 }
 .panels>div:has(>.panel[open]) { flex-basis:100% }
@@ -118,10 +117,12 @@ footer { text-align:center; padding:12px var(--gutter) 28px; font-size:.82rem }
 .term { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
 .term .track { flex:1 1 44px; max-width:210px }
 .roster { padding:0 12px 8px; background:#eef4f8; font-size:.9rem; margin-bottom:14px; border-radius:8px }
-.work { display:grid; grid-template-columns:clamp(230px,19vw,300px) minmax(0,1fr) clamp(290px,25vw,400px); gap:16px; align-items:start }
-.work>* { min-width:0; background:white; border-radius:12px; border:1px solid var(--line); box-shadow:var(--shadow) }
+.work { display:grid; grid-template-columns:clamp(230px,19vw,300px) minmax(0,1fr); gap:16px; align-items:start }
+#detail { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) clamp(320px,26vw,400px); gap:16px; align-items:start }
+#rail,#reviewMain,#reviewPane { min-width:0; background:white; border-radius:12px; border:1px solid var(--line); box-shadow:var(--shadow) }
+#detail:has(#reviewPane[hidden]) { grid-template-columns:1fr }
 .work #detail:focus { outline:none }
-#rail,.opinion { position:sticky; top:14px; display:flex; flex-direction:column; max-height:calc(100dvh - 30px) }
+#rail,#reviewPane { position:sticky; top:14px; display:flex; flex-direction:column; max-height:calc(100dvh - 30px) }
 #rail { padding:14px 12px 10px }
 .railhead { flex-wrap:wrap; gap:4px }
 .railhead h2 { font-size:1.05rem }
@@ -155,7 +156,8 @@ button.file { font-weight:400; padding:11px 3px; border:none; background:transpa
 .reviewState label { display:flex; align-items:center; gap:8px; white-space:nowrap; font-size:.81rem }
 .reviewState select { min-height:36px; width:auto; padding:5px; font-size:.85rem }
 .reviewState small { display:block; text-align:right; font-size:.78rem; color:var(--hold); margin-top:4px }
-.navigate { gap:6px; color:var(--soft); font-size:.84rem }
+.navigate { flex-wrap:wrap; gap:6px; color:var(--soft); font-size:.84rem }
+.navigate b { margin-right:4px }
 .navigate button { min-height:31px; padding:3px 10px; font-size:.82rem }
 .navigate .link { margin-left:auto }
 .priority { background:#f6effa; padding:11px 14px; border-radius:7px; border-left:4px solid #9063ad; color:#532e70; margin:12px 0; font-size:.9rem }
@@ -209,7 +211,7 @@ button.file { font-weight:400; padding:11px 3px; border:none; background:transpa
 .changedFields b { color:var(--main) }
 .ohead h2 { margin-right:auto; font-size:1.05rem }
 .ohead button { font-size:.87rem; padding:5px 12px; min-height:34px }
-.opinion { overflow:auto }
+.opinion { overflow:auto; display:flex; flex-direction:column }
 .opinion textarea { resize:vertical; margin:10px 0 0; height:calc(100dvh - 266px); flex:1 0 auto; min-height:240px; font-size:.91rem; padding:12px; line-height:1.7; background:#fbfcfd }
 .opinion .hint { margin-top:7px; font-size:.83rem }
 #opState { margin-top:9px }
@@ -238,9 +240,12 @@ dialog p { margin:6px 0 }
 .raw b { font-size:.82rem; color:var(--main) }
 .ref { background:var(--bg); border-radius:8px; padding:14px; font-size:.93rem }
 @media screen and (max-width:1250px) {
+  #detail { grid-template-columns:minmax(0,1fr) }
+  #reviewPane { position:static; max-height:none }
+  #showOpinion { display:none }
   .work { grid-template-columns:233px minmax(0,1fr) }
   .narrow { display:block!important }
-  #side { display:none; position:fixed; z-index:10; top:0; right:0; bottom:0; max-height:100dvh; width:min(465px,100%); border-radius:0; box-shadow:-20px 0 80px #0b284831 }
+  #side { background:white; display:none; position:fixed; z-index:10; top:0; right:0; bottom:0; max-height:100dvh; width:min(465px,100%); border-radius:0; box-shadow:-20px 0 80px #0b284831 }
   .op-open #side:not([hidden]) { display:flex }
   .op-open #mobilebar:not([hidden]) { display:none!important }
   #mobilebar:not([hidden]) { display:flex!important; position:sticky; justify-content:flex-end; bottom:14px; margin-top:10px; z-index:4; pointer-events:none }
@@ -322,13 +327,14 @@ dialog p { margin:6px 0 }
   .list-open,.op-open { overflow:hidden }
   .fileRow { padding:0 12px }
   #mobilebar:not([hidden]) { position:fixed; bottom:0; left:0; right:0; z-index:9; background:white; border-top:1px solid var(--line); padding:8px 10px max(8px, env(safe-area-inset-bottom)); gap:6px; justify-content:space-between; pointer-events:auto }
-  #mobilebar button,#mobilebar #openop { display:block; flex:1; min-height:45px; font-size:.88rem; padding:7px; box-shadow:none }
-  #mobilebar #openop { flex:1.45 }
+  #mobilebar button,#mobilebar #openop { display:block; flex:1; min-height:48px; font-size:.94rem; padding:7px 5px; box-shadow:none }
   .detail,.opinion { padding:13px }
   .head h2 { font-size:1.08rem }
   .reviewState { flex-wrap:wrap }
-  .navigate button { padding:6px 8px; min-height:38px }
-  .navigate button:not(.link) { display:none }
+  .navigate { justify-content:flex-end; gap:4px }
+  .navigate b { margin-right:auto }
+  .navigate button { padding:6px 9px; min-height:44px }
+  .basicLinks #skipToNext { width:100%; text-align:left }
   .fields.extra,.sourceGrid.split { grid-template-columns:1fr }
   .fields { gap:7px }
   .fields input,.fields select,textarea { min-height:43px; font-size:1rem }
@@ -405,7 +411,7 @@ dialog p { margin:6px 0 }
 .listTools select { width:auto; padding:3px 5px; font-size:.82rem; min-height:32px }
 #closeList { display:none }
 .schoolGroup { position:sticky; top:0; padding:6px 10px; font-size:.85rem; background:#e7eff5; border-radius:5px }
-.guide { position:sticky; top:0; z-index:2; justify-content:space-evenly; gap:1px; background:#edf5f6; border-radius:8px; margin:10px 0; box-shadow:0 2px 2px #1c355506 }
+.guide { justify-content:space-evenly; gap:1px; background:#edf5f6; border-radius:8px; margin:10px 0; box-shadow:0 2px 2px #1c355506 }
 .guide button.link { background:transparent; font-size:.8rem; line-height:1.35; min-height:35px; padding:3px 6px }
 .guide button.link:hover { background:#d3eae6 }
 #detail :is(input,button,summary,.item) { scroll-margin-block-start:65px }
@@ -476,7 +482,6 @@ details.letter pre { padding:16px }
   .fields input:is([type=date],[type=number]),#modal input,#filters input[type=search] { font-size:1rem }
 }
 @media screen and (max-height:490px) {
-  .guide { position:static }
   .list-open #rail { padding:5px 12px }
   .list-open #files { min-height:120px; overflow:visible }
   .list-open .railhead { position:sticky; top:-5px; z-index:2; background:white }
@@ -528,7 +533,7 @@ details.letter pre { padding:16px }
 .humanProgress progress { display:block; width:100%; height:12px; accent-color:var(--main); margin:6px 0 }
 .manual h4 { margin:12px 0 5px; color:var(--navy); font-size:.95rem }
 .manual .follow { padding:10px; background:#f1f5fa; border-radius:7px }
-.noteField { display:flex; align-items:center; gap:8px; font-size:.83rem; font-weight:600; margin-top:6px }
+.noteField { min-width:0; font-size:.88rem; font-weight:600 }
 .noteField input { flex:1; min-width:0; font-size:.88rem }
 .notes { padding:4px 0 0; border-top:1px solid #e4ecf1; margin-top:8px }
 .notes .act label { font-size:.83rem; min-height:30px }
@@ -539,8 +544,8 @@ details.letter pre { padding:16px }
 #clearSelection { font-size:.8rem; text-align:left }
 #selectedCount { font-weight:600 }
 body:not(.has) #selectionBar { display:none }
-#selectionBar { text-align:right; margin:6px 0 }
-#inspectSelection,#mobileSelection { background:var(--pale); border:1px solid #a8d2c7; padding:4px 12px }
+#mobileSelection { display:none }
+#mobileSelection { background:var(--pale); border:1px solid #a8d2c7; padding:4px 12px }
 #nextIssueMobile { border-color:#89bab2; color:var(--main) }
 #nextIssueMobile:disabled { color:var(--soft); border-color:var(--line) }
 #rail .owner { color:var(--main) }
@@ -548,10 +553,8 @@ body:not(.has) #selectionBar { display:none }
 .draftForm ul { max-height:145px; overflow:auto }
 .draftForm input { min-width:0 }
 @media screen and (min-width:761px) {
-  .office .metric { min-height:56px }
-  .notes { display:grid; grid-template-columns:1fr 1fr; gap:0 12px }
+  .notes { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; align-items:start }
   .notes .act { grid-column:1/-1 }
-  .noteField { flex-direction:column; align-items:stretch; gap:4px }
   .noteField input { width:100% }
 }
 @media screen and (max-width:760px) {
@@ -562,19 +565,23 @@ body:not(.has) #selectionBar { display:none }
   #rail .metric span { word-break:normal }
   .office .metric { gap:4px }
   #selectionBar { display:none }
-  #mobilebar:not([hidden]) { flex-wrap:wrap; gap:5px; padding-inline:8px }
-  #mobilebar button,#mobilebar #openop { flex:1 0 auto; padding-inline:4px; font-size:.84rem }
-  #mobilebar #mobileSelection { flex:1 0 100%; min-height:37px }
-  .has:has(#mobileSelection:not([hidden])) main { padding-bottom:123px }
-  .list-open #mobileSelection { display:none!important }
-  #detail :is(input,button,select,summary,.item) { scroll-margin-bottom:125px }
+  .has #mobileSelection { display:block; min-height:44px; margin:0 0 8px; align-self:stretch }
+  .office #rail #metrics { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .office #rail #metrics .metric:first-child { grid-row:auto; flex-direction:row }
+  #mobilebar:not([hidden]) { gap:8px; padding-inline:var(--gutter) }
+  #mobilebar #nextIssueMobile { flex:1.45; background:var(--pale) }
+  .has main { padding-bottom:calc(82px + env(safe-area-inset-bottom)) }
+  html { scroll-padding-bottom:calc(76px + env(safe-area-inset-bottom)) }
+  #detail :is(input,button,select,summary,.item) { scroll-margin-bottom:10px }
+  .keyboard-open #mobilebar { display:none!important }
   .detail { padding:10px }
   .head { margin:4px 0 6px }
   .head .hint,.item .m { font-size:.81rem }
   .docName { font-size:.77rem }
   .spotlight { margin:8px 0 }
-  .spotNav { gap:5px; padding:2px 10px; font-size:.82rem }
-  .spotNav button.link { min-height:40px; font-size:.8rem }
+  .spotNav { gap:5px; padding:3px 8px; font-size:.82rem }
+  .spotNav button.link { min-height:44px; font-size:.84rem }
+  .spotNav .nextIssue { display:none }
   .spotlight .item { padding:10px }
   .spotlight .t strong { font-size:.97rem }
   .item .t { gap:5px }
@@ -592,11 +599,225 @@ body:not(.has) #selectionBar { display:none }
   #rail #clearSelection { min-height:31px }
 }
 @media screen and (max-width:360px) {
-  #mobilebar button,#mobilebar #openop { font-size:.78rem; padding-inline:2px }
+  .navigate button { padding-inline:6px; font-size:.8rem }
+  .navigate b { font-size:.79rem }
   .office .metric { font-size:.72rem }
   .reviewFlags .tag { font-size:.71rem; padding:2px 4px }
   .item .t strong { font-size:.9rem }
   #rail #metrics { grid-template-columns:repeat(3,minmax(0,1fr)) }
   #rail .metric { flex-direction:row; gap:3px }
   #rail .metric:first-child { grid-row:span 2; flex-direction:column }
+}
+
+/* 신청서 한 건의 본문과 점검 항목 목록 */
+#reviewSwitch { gap:4px; margin:0; padding:12px; border-bottom:1px solid var(--line) }
+#reviewSwitch button { flex:1 0 auto; min-height:38px; padding:5px }
+#reviewSwitch button[aria-pressed=true] { background:var(--main); border-color:var(--main) }
+#issueIndex { padding:0 12px 12px; overflow-y:auto; border-radius:0 0 12px 12px }
+#issueIndex .subTabs { margin:12px 0 8px; gap:5px }
+.subTabs button { font-size:.81rem; padding:4px 7px }
+.issueSort { margin:6px 0 12px }
+.issueGroup { margin-top:6px }
+.issueGroup summary { font-size:.84rem; font-weight:600; padding:8px; background:#eff4f8; border-radius:6px }
+button.issueLine { display:flex; gap:9px; width:100%; padding:12px 9px; border:1px solid transparent; border-bottom-color:#e1e9ef; border-radius:0; text-align:left; white-space:normal; line-height:1.5; font-weight:400 }
+.issueLine[aria-current=true] { background:#edf8f4; box-shadow:inset 3px 0 var(--main); color:var(--main); border-radius:6px }
+.issueNo { font-size:.85rem; font-weight:600; color:var(--soft) }
+.issueMeta { display:flex; align-items:center; gap:8px; margin-top:6px }
+.ownHours { font-size:.92rem; padding-right:5px }
+.reviewFlags .tag { padding:5px 9px; font-size:.85rem }
+.noteField summary { padding:9px 0; min-height:38px }
+.noteField summary small { font-size:.78rem; color:var(--soft); font-weight:400; margin-left:6px }
+.noteField input { font-weight:400 }
+.notes>.act { margin:0 }
+.notes .act label { cursor:pointer }
+#reviewMain:focus { outline:none }
+@media screen and (min-width:1251px) {
+  #reviewPane:not(.showOpinion) #side, #reviewPane.showOpinion #issueIndex { display:none }
+  .spotNav button.indexJump { display:none }
+  #side textarea { min-height:240px; height:calc(100dvh - 380px) }
+}
+@media screen and (max-width:1250px) {
+  #reviewSwitch button { flex:none }
+  #issueIndex { overflow:visible }
+  .spotNav button.indexJump { border:1px solid #a1c8bf; padding-inline:9px }
+}
+@media screen and (max-width:760px) {
+  .reviewFlags .tag { font-size:.8rem; min-height:44px }
+  .ownHours { font-size:.9rem }
+  .spotNav button.indexJump { margin-left:4px; border:none; padding:2px }
+  .noteField summary { font-size:.9rem; min-height:44px; padding-block:11px }
+  .noteField + .noteField { border-top:1px solid var(--line) }
+  .notes .act label { min-height:44px }
+  #reviewSwitch button,.tabs button,.issueSort button,.issueGroup summary { min-height:44px }
+  #reviewSwitch button { flex:1 }
+  .spotlight .refButton button.link { width:100% }
+}
+@media screen and (max-width:760px) and (max-height:680px) {
+  .detail { display:flex; flex-direction:column }
+  .detail>.reviewFlags { order:1 }
+  .detail>:is(.gauge,.prep) { order:2 }
+}
+
+
+/* 비교표의 열람 위치와 직접 선택 범위는 독립적이다. */
+.chooseBox { cursor:pointer; display:grid; place-items:center; min-height:44px; min-width:38px }
+.fileRow .chooseBox input { margin:0 }
+#returnBar { display:none }
+@media screen and (min-width:761px) {
+  .office .work { grid-template-columns:minmax(0,1fr) clamp(265px,24vw,360px); gap:12px 16px }
+  .office #detail { grid-column:1/-1; scroll-margin-top:64px }
+  .office #rail { display:grid; grid-template-columns:1fr auto; grid-template-rows:auto auto auto minmax(0,1fr); gap:6px 14px; position:static; padding:10px 14px 0; max-height:none; overflow:visible; align-self:stretch }
+  .office #rail .railhead { justify-content:start; gap:12px }
+  .office #clearFilters { margin-left:0 }
+  .office .listTools { gap:12px; margin:0 }
+  .office #filters,.office #bulk,.office #files { grid-column:1/-1 }
+  .office #filters { grid-row:2; grid-template-columns:1.1fr 1fr .72fr; margin:0 }
+  .office #filters :is(input,select) { min-width:0 }
+  .office #bulk { grid-row:3; justify-content:start; gap:4px 18px; margin:0; min-height:31px }
+  .office #files { grid-row:4; margin:0 -14px; border-radius:0 0 12px 12px; max-height:clamp(185px,32vh,380px); scroll-padding-top:44px; min-height:0 }
+  .compareTable { table-layout:fixed; font-size:.86rem }
+  .compareTable :is(th,td) { padding:7px 5px; white-space:normal; text-align:center; overflow-wrap:anywhere }
+  .compareTable th { z-index:1; font-weight:600; font-size:.83rem; color:var(--soft) }
+  .compareTable th:first-child { width:52px }
+  .compareTable th:nth-child(2) { width:24%; text-align:left }
+  .compareTable th:nth-child(3) { width:9% }
+  .compareTable th:nth-child(4) { width:12% }
+  .compareTable th:nth-child(5) { width:10% }
+  .compareTable th:nth-child(6),.compareTable th:nth-child(7) { width:13% }
+  .compareTable td:nth-child(2) { text-align:left; padding-block:0 }
+  .compareTable .fileRow { display:table-row; border:0; cursor:pointer; box-shadow:none }
+  .compareTable .fileRow:hover { background:#eff5f8 }
+  .compareTable .fileRow.selected { background:#edf9f5 }
+  .compareTable .selected td:first-child { box-shadow:inset 4px 0 var(--main) }
+  .compareTable .tag { white-space:normal; padding:3px 5px }
+  .compareTable .readingBadge { color:var(--main); font-size:.76rem; float:right; font-weight:700; padding:8px 0 0 4px }
+  .compareTable .file { display:block; width:100%; padding:7px 0 }
+  .compareTable .file b { font-size:.94rem }
+  .compareTable .fn { margin:0; color:var(--soft); font-size:.86rem }
+  .compareTable .file:focus-visible { outline-offset:-2px }
+  .office #selectionBar { border-radius:12px; border:1px solid var(--line); box-shadow:var(--shadow); background:white; padding:16px; display:flex; flex-direction:column; align-self:stretch; margin:0; gap:9px; text-align:left; min-width:0 }
+  .scopeTitle { display:flex; align-items:center; flex-wrap:wrap; gap:5px; justify-content:space-between }
+  .scopeTitle h2 { font-size:1.08rem }
+  #scopeName { color:var(--main); font-size:.82rem }
+  #scopeCount { font-size:.93rem }
+  #scopeCount span { display:block; font-size:.8rem }
+  #scopeList { min-height:72px; flex:1 0 0; overflow:auto; border-top:1px solid var(--line); border-bottom:1px solid var(--line) }
+  .scopeItem { padding:8px 2px; font-size:.91rem }
+  .scopeItem small { display:block; color:var(--soft); font-size:.85rem }
+  .scopeItem + .scopeItem { border-top:1px solid #e6eef3 }
+  .scopeItem .tag { margin-right:4px }
+  #selectionBar .hint { font-size:.8rem }
+  #selectionBar #inspectSelection { background:var(--main); border-color:var(--main); color:white; min-height:42px }
+  #returnBar { grid-column:1/-1; display:flex; align-items:center; position:sticky; top:0; z-index:4; gap:16px; padding:6px 15px; box-shadow:var(--shadow); background:#f7fafc; border:1px solid var(--line); border-radius:9px }
+  #reading { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:1; font-size:.9rem; color:var(--soft) }
+  #returnBar button { background:transparent; flex:none }
+  #returnBar #rangePreview { padding:6px 12px; background:var(--pale) }
+  .office #reviewPane { top:60px; max-height:calc(100dvh - 72px) }
+  .office .spotlight { scroll-margin-top:66px }
+}
+@media screen and (min-width:761px) and (max-width:1250px) {
+  .office #reviewPane { max-height:none }
+  .office .work { grid-template-columns:minmax(0,1fr) }
+  .office #selectionBar { display:grid; grid-template-columns:1fr 1.15fr auto; align-items:center; gap:6px 16px; padding:10px 15px }
+  #scopeList { grid-column:2; grid-row:1/3; height:80px; border:0; border-left:1px solid var(--line); padding-left:12px }
+  #scopeCount { grid-column:1; grid-row:2 }
+  #selectionBar #inspectSelection { grid-column:3; grid-row:1 }
+  #selectionBar .hint { grid-row:2; grid-column:3; max-width:196px }
+}
+@media screen and (max-width:760px) {
+  .chooseBox { width:44px; align-self:stretch }
+  .fileRow .chooseBox { background:#f4f7fa; border-radius:8px; margin-block:4px }
+}
+
+
+/* 첫 지적과 보류 사유를 화면 위쪽에서 읽을 수 있도록 보조 정보를 모은다. */
+.letterSummary { padding:12px 16px; background:#edf6f4; border-radius:9px; border:1px solid #cde5de }
+.letterSummary p { margin:3px 0 0 }
+.recipient { font-size:.9rem; font-weight:600; color:var(--main); overflow:auto; max-height:68px }
+@media screen and (min-height:650px) and (min-width:761px) {
+  .letterSummary { position:sticky; top:0; z-index:1 }
+}
+@media screen and (min-width:761px) {
+  .has .drop { min-height:38px; padding-block:3px }
+  .has .reviewInfo { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:2px 20px; margin-top:5px }
+  .reviewInfo .sessionLine,.reviewInfo #status { margin:0 }
+  #returnBar button.link { min-height:34px }
+  .compareTable .readingBadge { padding-top:3px }
+}
+@media screen and (min-width:1100px) {
+  .has .reviewStats:has(#board>.panel:not([open])):not(:has(#evidence details)) {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:16px; margin:10px 0 14px;
+  }
+  .reviewStats:has(#board>.panel:not([open])):not(:has(#evidence details)) :is(#metrics,.panels) { margin:0 }
+  .reviewStats #board>.panel:not([open]) summary { padding:11px 2px; font-size:.88rem }
+  .office #metrics .metric { gap:8px }
+}
+@media screen and (max-width:760px) {
+  .has #mobileSelection { width:100% }
+  /* 첫 화면에 표시되는 신청서 건수는 내비게이션에서도 확인할 수 있다. */
+  .has .status.simpleCount { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; white-space:nowrap; margin:0 }
+  .reviewInfo { margin-bottom:5px }
+}
+@media screen and (max-width:760px) and (min-height:650px) {
+  .has .reviewStats { display:contents }
+  .has:not(.keyboard-open) #mobileSelection { position:sticky; top:0; z-index:3 }
+  html:has(.has #mobileSelection:not([hidden])) { scroll-padding-top:50px }
+}
+
+
+/* 파일 선택과 공통 조작 */
+.ext { font-size:.74em; white-space:nowrap; color:var(--main); margin-inline-start:6px }
+.auxHint { padding:15px 20px; margin-top:16px; font-size:.94rem; background:#e3f3ef; color:#284e57; border-radius:11px; text-align:center }
+.auxHint strong { color:#075f53; margin-right:10px }
+.resume { margin:14px auto; color:var(--soft); max-width:700px }
+.resume summary { padding:10px; font-weight:600; color:var(--main) }
+.resume p { text-align:left; margin:7px 0 }
+body:not(.has) .drop { padding-block:clamp(28px,5vh,56px) }
+body:not(.has) .drop b { display:inline-flex; align-items:center; justify-content:center; padding:10px 31px; min-height:48px }
+.filetypes>span { display:block }
+#side textarea { font-size:1rem }
+#reviewMain .head h2 { font-size:1.4rem }
+:focus-visible { outline:3px solid #1676bc; outline-offset:2px }
+.has .top :focus-visible { outline-color:#8fe8d7 }
+:where(.issueLine,.file,.metric):focus-visible { outline-offset:-3px }
+@media screen and (min-width:761px) {
+  body:not(.has) #welcome { margin-block:clamp(22px,4.5vh,56px) 28px }
+  .intro { margin-block:30px 12px }
+}
+@media screen and (max-width:760px) {
+  body:not(.has) .drop { padding:22px 16px 16px; gap:8px }
+  .drop .art { width:110px; height:auto }
+  body:not(.has) .droptext { width:min(100%,370px) }
+  body:not(.has) .drop b { width:100%; margin:7px 0 2px }
+  .filetypes { order:2 }
+  .filetypes>span { display:none }
+  .auxHint { text-align:left; font-size:.92rem; padding:13px 16px }
+  .auxHint strong { display:block; margin-bottom:2px }
+  .local { margin-top:16px; align-items:flex-start; font-size:.9rem }
+  body:not(.has) .local svg { margin-top:2px }
+  #welcome { margin:22px auto 18px }
+  #welcome h2 { font-size:1.48rem }
+  #welcome p { font-size:1rem }
+  .has .actionbar .drop,#moreTools:not([hidden]),.has #actions button,.tools button,#modes button,
+  #rail :is(button,select,input[type=search]),#side .ohead button,#side button,.panel>summary,.panel button,
+  #detail .links button,#detail .guide button,#detail select,#detail .humanCheck,#modal button,
+  #rail #clearSelection,#rail #bulk label { min-height:44px }
+  .tools button { min-width:44px }
+  #detail .head h2 { font-size:1.25rem }
+  body.has #rail select,#detail .reviewState select { font-size:1rem }
+  #reviewMain .reviewFlags .tag { min-width:44px; min-height:44px }
+  .spotNav .link { min-width:44px }
+  .sessionLine button.link { min-height:40px }
+  .intro { margin:20px 0 8px }
+  #rail #metrics .metric { gap:4px; min-height:44px }
+}
+@media screen and (max-width:360px) {
+  .has .top { gap:4px 1px }
+  .title { gap:5px }
+  .title h1 { font-size:.9rem }
+  .tools { gap:0 }
+  .tools button { padding-inline:2px }
+  .brand { width:27px; height:27px }
+  #rail { padding:10px }
+  .sessionLine { gap:1px 6px }
 }

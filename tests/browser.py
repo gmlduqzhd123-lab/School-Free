@@ -78,6 +78,8 @@ def run(page, tmp):
         expect(page.locator('#status .bad')).to_have_count(0)
 
     def tab(name):
+        if not page.locator('#issueIndex').is_visible():
+            page.locator('#reviewSwitch button').first.click()
         page.locator('.tabs button').filter(has_text=name).click()
 
     def edit(name, value):
@@ -115,6 +117,8 @@ def run(page, tmp):
         expect(detail).not_to_contain_text('다른 신청서와 같습니다')
         edit('학교', '동강초등학교')
         select('교육지원청', ['나주', '고흥'][i])
+    page.locator('#showOpinion').click()
+    expect(page.locator('#opinion')).to_be_visible()
     expect(page.locator('#scope')).to_be_hidden()
     select('교육지원청', '나주')
     expect(detail).to_contain_text('다른 신청서와 같습니다')

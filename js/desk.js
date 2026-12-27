@@ -16,24 +16,24 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
       (a.res.info.grade||9)-(b.res.info.grade||9) || (a.res.info.sem||9)-(b.res.info.sem||9));
     return list;
   };
-  // 학교용 휴대폰에서는 전체 통계와 필터를 목록에서 함께 본다.
+  // 휴대폰의 첫 화면은 현재 신청서에 집중하고 전체 집계는 목록에서 본다.
   const mobile = matchMedia('(max-width:760px)');
-  const short = matchMedia('(max-width:760px) and (max-height:650px)');
   function placeStats() {
     const metrics = $('#metrics');
-    if (short.matches) $('#files').after($('#board'));
+    if (mobile.matches) $('#files').after($('#board'));
     else $('.panels').prepend($('#board'));
-    if (mobile.matches && !office) $('.listTools').before(metrics);
-    else $('#selectionBar').before(metrics);
+    if (mobile.matches) $('.listTools').before(metrics);
+    else $('#mobileSelection').before(metrics);
+    const next=$('#skipToNext');
+    if (next) (mobile.matches ? $('.basicLinks') : $('.navigate')).append(next);
   }
   mobile.addEventListener('change', placeStats);
-  short.addEventListener('change', placeStats);
   placeStats();
   const listButton = $('#toggleList');
   function listOpen(open) {
     document.body.classList.toggle('list-open', open);
     listButton.setAttribute('aria-expanded', String(open));
-    listButton.textContent = open ? '닫기' : '목록';
+    listButton.textContent = open ? '닫기' : '신청서 목록';
     if (open) {
       if (matchMedia('(max-height:490px)').matches && !$('#filters').hidden) $('#toggleFilters').click();
       $('#rail').setAttribute('role','dialog');
@@ -48,7 +48,7 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
     listOpen(false);
     choose(d);
     $('#detail').focus({ preventScroll: true });
-    if ($('#detail').getBoundingClientRect().top < 0 || matchMedia('(max-width:760px)').matches) {
+    if (office || $('#detail').getBoundingClientRect().top < 0 || mobile.matches) {
       $('#detail').scrollIntoView({ block: 'start' });
     }
     const active = $('#files [aria-current="true"]');
@@ -73,22 +73,26 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
       if (test(d)) return select(d);
     }
   }
-  function navigation() {
+  function navigation(links) {
     const list = shown(), cur = current(), other = (test) => list.some((d) => d !== cur && test(d));
-    const buttons = [button('이전', () => jump(-1), { disabled: !other(Boolean) }),
-      button('다음', () => jump(1), { disabled: !other(Boolean) })];
+    const buttons = [button('‹ 이전 신청서', () => jump(-1), { id:'prevMobile', disabled: !other(Boolean) }),
+      button('다음 신청서 ›', () => jump(1), { id:'nextMobile', disabled: !other(Boolean) })];
     const trouble = (d) => Flow.has(d, 'fix', 'unread', 'check');
     const next = other(Flow.blocked) ? button('다음 보류 건 →', () => jump(1, Flow.blocked), { className: 'link' }) :
       other(trouble) ? button('지적 있는 다음 신청서 →', () => jump(1, trouble), { className: 'link' }) : null;
     const position = list.includes(cur) ? (list.indexOf(cur) + 1) + ' / ' + list.length : '필터 범위 밖';
-    return el('div', { className: 'navigate' }, el('span', {}, position), buttons, next);
+    const nav=el('div', { className: 'navigate' }, el('b', {}, '신청서 '+position), buttons);
+    if (next) {
+      next.id='skipToNext';
+      (mobile.matches ? links : nav).append(next);
+    }
+    return nav;
   }
   function mode(value) {
     office = value === 'office';
     document.body.classList.toggle('office', office);
     placeStats();
     for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === value));
-    $('#modeIntro').textContent = office ? '여러 학교의 신청서를 함께 점검하고 관할별로 결과를 취합하세요.' : '신청서와 시수 편성표를 대조하고, 고칠 곳과 근거를 확인하세요.';
     clear();
     choose(current() || docs[0] || null);
   }
@@ -126,8 +130,6 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
   };
   $('#closeList').onclick = () => { listOpen(false); listButton.focus(); };
   listButton.onclick = () => listOpen(!document.body.classList.contains('list-open'));
-  $('#prevMobile').onclick = () => jump(-1);
-  $('#nextMobile').onclick = () => jump(1);
   for (const [id, course] of [['exportActivity', false], ['exportCourse', true], ['meeting', null]]) {
     $('#' + id).onclick = () => reports.preview({ course, shown: shown(), selected, direct, filters: filters(), office, current: current() });
   }
@@ -147,6 +149,37 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
       return action;
     }));
   }
+  function displayScope(list) {
+    const included=new Set(list);
+    const range=direct ? Flow.scope(docs,list,selected,'selected',null) : list;
+    const known=range.filter(d=>!Flow.needsSchool(d));
+    const schools=new Set(known.map(Flow.key)).size;
+    const excluded=range.length-known.length;
+    const outside=range.filter(d=>!included.has(d));
+    const name=direct?'직접 선택':'현재 필터';
+    const summary=name+' '+range.length+'건'+(outside.length?' · 필터 밖 '+outside.length+'건':'');
+    $('#scopeName').textContent=summary;
+    $('#rangePreview').textContent=summary+' · 대상 확인 ›';
+    $('#mobileSelection').textContent=summary+' · 대상 확인 ›';
+    $('#scopeCount').replaceChildren(el('b',{},'학교 '+schools+'곳 · 신청서 '+known.length+'건'));
+    if (excluded) $('#scopeCount').append(el('span',{className:'bad'},'학교 정보 미확인 '+excluded+'건 제외'));
+    const label=d=>{
+      const x=d.res.info;
+      return el('div',{className:'scopeItem'},
+        !included.has(d) && badge('필터 밖','check'),
+        Flow.needsSchool(d) && badge('출력 제외','hold'),
+        el('b',{},[x.district,x.school || d.file].filter(Boolean).join(' ')),
+        el('small',{},(x.grade||'?')+'학년 '+(x.sem||'?')+'학기 · '+(x.name||'이름 미확인')));
+    };
+    const box=$('#scopeList');
+    // 범위를 바꾼 뒤에도 필터 밖에 남은 학교를 먼저 확인할 수 있게 한다.
+    box.replaceChildren(...outside.map(label),...range.filter(d=>included.has(d)).map(label));
+    if (!range.length) box.append(el('p',{className:'hint'},direct?
+      '선택한 신청서가 없습니다. 출력할 신청서를 체크하거나 필터 범위를 사용하세요.':'해당하는 신청서가 없습니다. 필터를 확인하세요.'));
+    box.scrollTop=0;
+    const d=current();
+    $('#reading').textContent=d?'열람 중　'+[d.res.info.school||d.file,d.res.info.name].filter(Boolean).join(' · '):'열람 중인 신청서 없음';
+  }
   function countSelected(list) {
     const n = list.filter((d) => selected.has(d.id)).length;
     $('#selectAll').checked = !!n && n === list.length;
@@ -154,34 +187,63 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
     const outside = selected.size - n;
     $('#selectedCount').textContent = selected.size + '건 선택' + (outside ? ' · 필터 밖 ' + outside + '건' : '');
     $('#clearSelection').hidden = !direct;
-    $('#selectionBar').hidden = $('#mobileSelection').hidden = !office || !direct;
-    $('#mobileSelection').textContent = $('#selectedCount').textContent+' · 대상 확인';
-    $('#inspectSelection').textContent = $('#selectedCount').textContent + ' · 대상 확인';
+    $('#selectionBar').hidden = $('#returnBar').hidden = !office;
+    $('#mobileSelection').hidden = !office || !direct;
+    if (office) displayScope(list);
+  }
+  function chooseBox(d,list,name) {
+    return el('label',{className:'chooseBox'},el('input',{
+      type:'checkbox',checked:selected.has(d.id),'aria-label':name+' '+d.file+' 취합 선택',
+      on:{change:e=>{
+        direct=true;
+        if (e.target.checked) selected.add(d.id); else selected.delete(d.id);
+        countSelected(list);
+      }}
+    }));
+  }
+  function fileNode(d,list,table) {
+    const x=d.res.info, [state,level]=Flow.state(d), active=current()===d;
+    const name=Flow.key(d) ? x.school : [x.school,d.file].filter(Boolean).join(' · ');
+    const b=button('',()=>select(d),{className:'file',title:d.file,'aria-current':String(active)});
+    const row={className:'fileRow'+(active?' selected':'')};
+    const p=Flow.progress(d), waiting=office && p==='자료 보완 요청';
+    const progress=badge(waiting?'회신 대기':p,waiting?'check':p==='검토 완료'?'pass':'human');
+    const extra=d.diff && el('small',{},'수정본 · 고쳐짐 '+d.diff.fixed.length+'건');
+    const term=[x.grade && x.grade+'학년',x.sem && x.sem+'학기'].filter(Boolean).join(' ');
+    const hours=x.hours ? x.hours+'시간' : '시수 미확인';
+    const school=el('b',{},name);
+    const activity=el('span',{className:'fn'},x.name || '이름 미확인');
+    if (table) {
+      b.replaceChildren(school,activity,extra || '');
+      const read=el('td',{},b);
+      if (active) b.prepend(el('span',{className:'readingBadge'},'열람 중'));
+      const td=(...nodes)=>el('td',{},...nodes);
+      return el('tr',{...row,on:{click:e=>{
+        if (!e.target.closest('button,label,input') && !window.getSelection()?.toString()) select(d);
+      }}},td(chooseBox(d,list,name)),read,td(x.district || '미확인'),td(term || '미확인'),td(hours),
+        td(badge(state,level)),td(progress),td(Flow.assignee(d)));
+    }
+    b.replaceChildren(school,
+      el('small',{},[x.district,term,hours].filter(Boolean).join(' · ')),activity,
+      office ? el('small',{className:'owner'},'담당 · '+Flow.assignee(d)) : '',
+      el('span',{className:'counts'},active && office && badge('열람 중','pass'),badge(state,level),progress),extra || '');
+    return el('div',row,office && chooseBox(d,list,name),b);
   }
   function files(list) {
     const box = $('#files'), scroll = box.scrollTop;
     const ids = new Set(docs.map((d) => d.id));
     selected.forEach((id) => { if (!ids.has(id)) selected.delete(id); });
     $('#num').textContent = list.length + '건';
+    $('#railTitle').textContent=office && !mobile.matches?'신청서 비교표':'신청서 목록';
     countSelected(list);
-    const names = list.map((d) => {
-      const x = d.res.info, [state, level] = Flow.state(d), active = current() === d;
-      const name = Flow.key(d) ? x.school : d.file;
-      const b = button('', () => select(d), { className: 'file', title: d.file, 'aria-current': String(active) });
-      b.replaceChildren(el('b', {}, name),
-        el('small', {}, [x.district, !Flow.key(d) && x.school, x.grade && x.grade + '학년', x.sem && x.sem + '학기', x.hours != null && x.hours + '시간'].filter(Boolean).join(' · ')),
-        el('span', { className: 'fn' }, x.name || '이름 미확인'),
-        office ? el('small',{className:'owner'},'담당 · '+Flow.assignee(d)) : '',
-        el('span', { className: 'counts' }, badge(state, level), badge(office && Flow.progress(d)==='자료 보완 요청' ? '회신 대기' : Flow.progress(d), Flow.progress(d)==='자료 보완 요청'?'check':'human')),
-        d.diff ? el('small', {}, '수정본 · 고쳐짐 ' + d.diff.fixed.length + '건') : '');
-      return el('div', { className: 'fileRow' + (active ? ' selected' : '') },
-        office && el('input', { type: 'checkbox', checked: selected.has(d.id), 'aria-label': name + ' ' + d.file + ' 취합 선택', on: { change: (e) => {
-          direct = true;
-          if (e.target.checked) selected.add(d.id); else selected.delete(d.id);
-          countSelected(list);
-        } } }), b);
-    });
-    if ($('#sort').value==='school') {
+    const table=office && !mobile.matches;
+    const names=list.map(d=>fileNode(d,list,table));
+    if (table && names.length) {
+      const headers=['선택','학교 · 활동/과목','관할','학년·학기','시수','자동 판정','검토 상태','담당자'];
+      box.replaceChildren(el('table',{className:'compareTable','aria-label':'학교별 신청서 비교표'},
+        el('thead',{},el('tr',{},headers.map(title=>el('th',{scope:'col'},title)))),
+        el('tbody',{},names)));
+    } else if ($('#sort').value==='school') {
       let last;
       box.replaceChildren(...names.flatMap((node,i)=>{
         const d=list[i], k=Flow.key(d) || 'unidentified';
@@ -192,8 +254,14 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
     } else box.replaceChildren(...names);
     if (!names.length) box.append(el('p', { className: 'none' }, '검색 결과가 없습니다.'));
     box.scrollTop = scroll;
-    for (const id of ['prevMobile', 'nextMobile']) $('#' + id).disabled = !list.some((d) => d !== current());
   }
+  mobile.addEventListener('change',()=>{ if (docs.length) files(shown()); });
+  $('#returnToTable').onclick=()=>{
+    const row=$('#files [aria-current="true"]');
+    (row || $('#clearFilters')).focus({preventScroll:true});
+    if (row) row.scrollIntoView({block:'nearest'});
+    $('#rail').scrollIntoView({block:'start'});
+  };
   function board(list) {
     const root = $('#board'), open = !!root.querySelector('details')?.open;
     const district = $('#district').value;
@@ -274,7 +342,9 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
   function refresh() {
     if (!docs.length) {
       clear(); listOpen(false); selected.clear(); direct=false;
-      $('#selectionBar').hidden = $('#mobileSelection').hidden = true;
+      $('#selectionBar').hidden = $('#mobileSelection').hidden = $('#returnBar').hidden = true;
+      $('#scopeList').replaceChildren();
+      $('#reading').textContent='';
       $('#metrics').replaceChildren(); $('#board').replaceChildren();
       return;
     }
@@ -283,6 +353,6 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
     $('#exportActivity').disabled = !docs.some((d) => d.res.info.kind === 'activity');
     $('#exportCourse').disabled = !docs.some((d) => d.res.info.kind !== 'activity');
   }
-  $('#mobileSelection').onclick = $('#inspectSelection').onclick = () => $('#letters').click();
+  $('#rangePreview').onclick = $('#mobileSelection').onclick = $('#inspectSelection').onclick = () => $('#letters').click();
   return { range:()=>({shown:shown(), selected, direct, office}), refresh, clear, navigation, gauge, listOpen, shown, select };
 }

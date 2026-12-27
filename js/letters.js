@@ -68,12 +68,16 @@ function createLetters({ el, reports, docs, desk, school, opinionText, schoolTex
       const warning=reports.outsideSelection(target,shown,range.lastChild.value);
       const letters=groups.map(g=>({...textFor(g,kind),label:name(g[0]),count:g.length}));
       const stale=letters.filter(l=>l.stale);
-      body.replaceChildren(el('h3',{},`${letters.length}개 학교 · 신청서 ${target.length}건`),
+      const summary=el('div',{className:'letterSummary',role:'status'},
+        el('h3',{},kinds[kind]+' · '+letters.length+'개 학교 · 신청서 '+target.length+'건'),
         el('p',{className:'hint'},`학교·관할·학년도 미확인 ${list.length-known.length}건 제외 · 해당 문서 없음 ${known.length-target.length}건 제외`),
+        groups.length>0 && el('p',{className:'recipient'},groups.map(g=>name(g[0])).join(' · ')));
+      body.replaceChildren(summary,
         el('p',{className:'hint'},'학교별로 내용을 펼쳐 배부 대상을 확인하세요. PDF 저장은 인쇄 창에서 선택합니다. 인쇄물은 학교마다 새 쪽으로 시작합니다.'));
       if (warning) body.append(el('p',{className:'multi'},warning));
       if (!list.length) body.append(el('p',{className:'bad'},'출력할 신청서가 없습니다. 출력 범위를 다시 선택하세요.'));
       if (kind==='request') body.append(el('p',{className:'hint'},'미해결 자동 지적과 요청서용으로 선택한 학교 전달 문구를 담습니다. 내부 메모는 제외합니다.'));
+      else body.append(el('p',{className:'hint'},'내부 메모는 자동으로 포함되지 않습니다. 직접 작성한 내용은 출력 전에 확인하세요.'));
       if (stale.length) body.append(el('p',{className:'bad'},'작성 후 판정이 바뀐 초안이 있습니다. 해당 신청서의 문안을 확인하고 인쇄하세요.'));
       for (const letter of letters) body.append(el('details',{className:'letter',open:letters.length===1},
         el('summary',{},letter.label+' · '+letter.count+'건'+(letter.stale?' · 초안 재확인':'')),

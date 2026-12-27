@@ -78,6 +78,7 @@ const VARY = [
 
 (async () => {
   let fail = 0, n = 0; const files = fs.readdirSync(dir).filter((f) => /\.hwpx?$/i.test(f)), docs = [];
+  if (!files.length) { console.error('폴더에 한글 신청서가 없습니다. 가상 자료 시험은 python3 tests/regression.py로 실행하세요.'); process.exit(2); }
   for (const f of files) {
     const t = process.hrtime.bigint(), d = await R.read(fs.readFileSync(path.join(dir, f))), r = run(d), ms = Number(process.hrtime.bigint() - t) / 1e6;
     const bad = r.items.filter((i) => i.level === 'fix' || i.level === 'unread'); n++; if (bad.length) fail++;
@@ -109,7 +110,7 @@ const VARY = [
   for (const [name, id, brk] of BREAK) {
     const miss = [];
     for (const [f, d] of docs) {
-      const c = clone(d); brk(c); n++; const k = run(c).tops.filter((i) => ['fix', 'check', 'unread'].includes(i.level)).length, base = run(d).tops.filter((i) => i.level === 'check').length;
+      const c = clone(d); brk(c); n++; const k = run(c).tops.filter((i) => ['fix', 'check', 'unread', 'hold'].includes(i.level)).length, base = run(d).tops.filter((i) => i.level === 'check').length;
       const a = cmp(c, d), b = cmp(c, c), e = cmp(d, c); if (base) continue;
       if (a !== `${k},0,0,0` || b !== `0,${k},0,0` || e !== `0,0,${k},0`) miss.push(`${f.match(/\d(?=학년)/)}: ${a} / ${b} / ${e} (${k})`);
     }
@@ -122,7 +123,7 @@ const VARY = [
     const r = cmp(a, b); n++; if (r !== want) fail++; console.log(`${r === want ? '통과' : '실패'}  비교: ${name} ${r === want ? '' : r + ' 기대 ' + want}`);
   }
   // 여러 신청서 비교
-  const info = (a) => Object.assign({ school: 'ㄱ초', name: '가', grade: 3, sem: 1, hours: 29, file: 'x' }, a);
+  const info = (a) => Object.assign({ district: '여수', year: 2027, school: 'ㄱ초', name: '가', grade: 3, sem: 1, hours: 29, file: 'x' }, a);
   const cr = (l) => Q.cross(l.map(info)).flat().map((i) => i.id + i.level).join(',');
   for (const [name, l, want, no] of [['같은 활동명', [{}, { grade: 4 }], 'xnamefix'], ['학교가 다르면 같은 이름 가능', [{}, { school: 'ㄴ초', grade: 4 }], null, 'xname'], ['두 활동의 합 29', [{ hours: 12 }, { name: '나', hours: 17 }], 'xsumpass'], ['두 활동의 합 부족', [{ hours: 12 }, { name: '나', hours: 10 }], 'xsumcheck'], ['한 학기 4개', [{}, { name: '나' }, { name: '다' }, { name: '라' }], 'xmaxfix']]) {
     const r = cr(l), ok = (!want || r.includes(want)) && (!no || !r.includes(no)); n++; if (!ok) fail++; console.log(`${ok ? '통과' : '실패'}  함께 비교: ${name}`);

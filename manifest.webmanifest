@@ -1,14 +1,14 @@
 {
   "id": "/School-Free/",
-  "name": "학교자율시간 활동 신청서 점검기",
+  "name": "학교자율시간 신청서 점검기",
   "short_name": "신청서 점검기",
-  "description": "학교자율시간 활동 신청서(한글 파일)를 넣으면 지침에 맞춰 고칠 곳을 찾아 줍니다.",
+  "description": "2027학년도 학교자율시간 활동·과목 신청서와 시수 편성표를 점검하고 학교별로 취합합니다.",
   "lang": "ko",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f3f5f8",
-  "theme_color": "#1f4f8f",
+  "theme_color": "#143653",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },

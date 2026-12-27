@@ -8,6 +8,7 @@
 *.xls
 *.xlsx
 *.zip
+__pycache__/
 *.json
 !tests/template-lines.json
 받은 신청서/

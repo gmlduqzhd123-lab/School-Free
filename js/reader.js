@@ -8,7 +8,8 @@
 
   class ReadError extends Error {}
 
-  async function inflateRaw(bytes) {
+  async function inflateRaw(bytes, limit = 64 * 1024 * 1024) {
+    let size = 0;
     const ds = new DecompressionStream('deflate-raw');
     const out = [];
     const reader = ds.readable.getReader();
@@ -17,8 +18,11 @@
     w.write(bytes).catch(() => {});
     w.close().catch(() => {});
     try {
-      for (;;) { const { done, value } = await reader.read(); if (done) break; out.push(value); }
-    } catch (e) { if (!out.length) throw new ReadError('압축을 풀지 못했습니다. 파일이 손상되었을 수 있습니다.'); }
+      for (;;) { const { done, value } = await reader.read(); if (done) break;
+        size += value.length;
+        if (size > limit) { await reader.cancel(); throw new ReadError('압축을 푼 파일이 너무 큽니다.'); }
+        out.push(value); }
+    } catch (e) { if (e instanceof ReadError) throw e; if (!out.length) throw new ReadError('압축을 풀지 못했습니다. 파일이 손상되었을 수 있습니다.'); }
     return concat(out);
   }
   function concat(list) {
@@ -145,20 +149,23 @@
   async function openZip(b) {
     const v = view(b); let e = b.length - 22;
     while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
-    if (e < 0) throw new ReadError('hwpx 파일을 열지 못했습니다.');
-    const files = {}; let o = v.getUint32(e + 16, true);
+    if (e < 0) throw new ReadError('압축 문서를 열지 못했습니다. 원본을 확인하세요.');
+    const files = Object.create(null); let o = v.getUint32(e + 16, true);
     for (let i = v.getUint16(e + 10, true); i > 0; i--) {
       const nl = v.getUint16(o + 28, true), xl = v.getUint16(o + 30, true), cl = v.getUint16(o + 32, true);
       const name = new TextDecoder().decode(b.subarray(o + 46, o + 46 + nl));
-      files[name] = { method: v.getUint16(o + 10, true), size: v.getUint32(o + 20, true), at: v.getUint32(o + 42, true) };
+      files[name] = { length: v.getUint32(o + 24, true), method: v.getUint16(o + 10, true), size: v.getUint32(o + 20, true), at: v.getUint32(o + 42, true) };
       o += 46 + nl + xl + cl;
     }
     return {
       names: Object.keys(files),
-      async text(name) {
+      async text(name, limit) {
         const f = files[name], s = f.at + 30 + v.getUint16(f.at + 26, true) + v.getUint16(f.at + 28, true);
+        if (limit && f.length > limit) throw new ReadError('문서의 크기가 너무 큽니다.');
         const raw = b.subarray(s, s + f.size);
-        return new TextDecoder().decode(f.method === 8 ? await inflateRaw(raw) : raw);
+        const data = f.method === 8 ? await inflateRaw(raw, limit) : raw;
+        if (limit && (data.length !== f.length || ![0, 8].includes(f.method))) throw new ReadError('압축 문서가 손상되었습니다.');
+        return new TextDecoder().decode(data);
       },
     };
   }
@@ -217,5 +224,5 @@
     if (new TextDecoder('latin1').decode(b.subarray(0, 17)) === 'HWP Document File') throw new ReadError('아주 오래된 한글 형식(3.0)입니다. 새 형식으로 저장한 뒤 넣어 주세요.');
     throw new ReadError('한글 파일(.hwp, .hwpx)이 아닙니다.');
   }
-  return { read, ReadError };
+  return { read, ReadError, openZip };
 });

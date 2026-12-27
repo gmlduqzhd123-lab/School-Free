@@ -1,8 +1,8 @@
-/* 점검 규칙. 지침이 바뀌면 이 파일의 STD(기준값)와 BASIS(근거)만 고치면 된다. */
+/* 신청서 점검 기준. 여러 파일의 비교와 제출 절차는 policy.js, 엑셀은 sheets.js를 참조한다. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./extract.js'));
-  else root.Rules = factory(root.Extract);
-})(typeof self !== 'undefined' ? self : this, function (X) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./extract.js'), require('./policy.js'));
+  else root.Rules = factory(root.Extract, root.Policy);
+})(typeof self !== 'undefined' ? self : this, function (X, Policy) {
   'use strict';
   const { nos, dots, flat, SUBJECTS, GROUPS } = X;
 
@@ -10,6 +10,7 @@
   const STD = {
     year: 2027,
     weekHours: { 3: 29, 4: 29, 5: 32, 6: 32 },
+    artHours: 136,
     minHours: 10, maxPerSemester: 3,
     band: { // 학년군별 [기준, 최소, 최대]
       34: { '국어': [408, 327, 489], '사회/도덕': [272, 218, 326], '수학': [272, 218, 326], '과학/실과': [204, 164, 244], '체육': [204, 204, 244], '예술': [272, 272, 326], '영어': [136, 109, 163], '창의적 체험활동': [204, 164, 244] },
@@ -48,99 +49,118 @@
 
   function check(d, over) {
     const out = [], F = Object.assign({}, d.form1 || {}, over || {});
-    const add = (level, area, id, title, detail, where, basis, how) => { const i = { level, area, id, title, detail: detail || '', where: where || '', basis: basis || '', how: how || '' }; out.push(i); return i; };
+    const identity = Policy.identify(d, F);
+    const course = identity.kind !== 'activity', term = course ? '과목' : '활동';
+    const courseBasis = identity.kind === 'new' ? '지침 11~13쪽, 서식3·4·7' : '지침 14쪽, 서식4·5·7';
+    const specific = new Set([BASIS.apply, BASIS.form1, BASIS.form2, BASIS.form6, BASIS.material, BASIS.code, BASIS.std, BASIS.system, BASIS.plan, BASIS.evalp, BASIS.submit, BASIS.min, BASIS.max]);
+    const add = (level, area, id, title, detail, where, basis, how) => {
+      if (course && specific.has(basis)) basis = courseBasis;
+      const i = { level, area, id, title, detail: detail || '', where: where || '', basis: basis || '', how: how || '' }; out.push(i); return i; };
     const fix = (...a) => add('fix', ...a), chk = (...a) => add('check', ...a), ok = (...a) => add('pass', ...a), un = (...a) => add('unread', ...a);
     const name = F.name ? flat(F.name.replace(/\(한글\)|\(학교 내 활동명이.*?\)/g, '')) : '';
     const grade = (F.grades || []).length === 1 ? F.grades[0] : null, sem = (F.semesters || []).length === 1 ? F.semesters[0] : null, H = F.hours;
-    const S1 = '서식1 활동 계획서', S2 = '서식2 활동 교육과정', SCH = '교육과정 편성표';
+    const S1 = course ? (identity.kind === 'new' ? '서식3 과목 신설 승인 신청서' : '서식5 과목 개설 승인 신청서') : '서식1 활동 계획서', S2 = course ? '서식4 과목 교육과정' : '서식2 활동 교육과정', SCH = '교육과정 편성표';
 
+    const info = { ...identity, name, grade, sem, hours: H, subjects: F.subjects || [] };
     if (!d.form1 && !(d.unit && d.unit.rows.length) && !(d.eval && d.eval.length) && !d.isSubjectForm) {
       un('기본 정보', 'form1', '활동 신청서가 아닌 파일로 보입니다', d.schedule ? '교육과정 편성표만 있는 파일은 따로 점검하지 못합니다.' : '활동 계획서, 지도계획, 평가계획을 하나도 찾지 못했습니다.', '', BASIS.submit, '활동 계획서가 들어 있는 한글 파일을 넣어 주세요.');
-      return { items: out, info: { name: '', grade: null, sem: null, hours: null, subjects: [], school: d.school } };
+      return { items: out, info };
     }
-    if (!d.form1) un('기본 정보', 'form1', '활동 계획서(서식1)를 찾지 못했습니다', d.isSubjectForm ? '「과목」 신청서로 보입니다. 이 점검기는 「활동」만 다룹니다.' : '활동명과 운영 시수가 들어 있는 표가 없습니다.', S1, BASIS.form1, '파일이 활동 계획서가 맞는지 확인해 주세요.');
+    if (!d.form1) un('기본 정보', 'form1', S1 + '를 찾지 못했습니다', '이름과 운영 시수가 있는 신청서가 필요합니다.', S1, BASIS.form1, '신청서 원본을 확인하세요.');
+    out.push(...Policy.holds(info, d, STD.year));
 
     /* 1. 기본 정보 */
     const A1 = '기본 정보';
     if (d.form1) {
       const n0 = out.length;
-      if (empty(name)) fix(A1, 'name', '활동명이 비어 있습니다', '', `${S1} > 활동명`, BASIS.apply, '활동명을 적습니다.');
+      if (!Policy.hasName(name)) fix(A1, 'name', term + '명이 비어 있습니다', '', `${S1} > ${term}명`, BASIS.apply, term + '명을 적습니다.');
       if (!F.subjects || !F.subjects.length) fix(A1, 'subject', '편성 교과(군)를 고르지 않았습니다', '표시(■)된 교과가 없습니다.', `${S1} > 편성 교과(군)`, BASIS.apply, '학교자율시간을 편성할 교과에 표시합니다.');
       if (!(F.grades || []).length) fix(A1, 'grade', '지도 대상 학년이 비어 있습니다', cut(F.target || ''), `${S1} > 지도 대상/학기`, BASIS.apply, '학년을 적습니다.');
       if (!(F.semesters || []).length) fix(A1, 'sem', '운영 학기가 비어 있습니다', cut(F.target || ''), `${S1} > 지도 대상/학기`, BASIS.apply, '학기를 적습니다.');
-      if (H == null) fix(A1, 'hours', '운영 시수가 비어 있습니다', '', `${S1} > 운영 시수`, BASIS.apply, '운영 시수를 적습니다.');
+      if (H == null) {
+        const ambiguous = !Object.hasOwn(over || {}, 'hours') && /\d/.test(F.hoursText || '');
+        (ambiguous ? un : fix)(A1, 'hours', ambiguous ? '운영 시수를 하나의 정수로 확인할 수 없습니다' : '운영 시수가 비어 있습니다', ambiguous ? F.hoursText : '', `${S1} > 운영 시수`, BASIS.apply, '운영 시수를 적습니다.');
+      }
       for (const [k, v] of [['필요성', F.need], ['목표', F.goal], ['내용', F.content]]) {
-        if (v === null || v === undefined) un(A1, 'f_' + k, `활동 ${k} 칸을 찾지 못했습니다`, '', S1, BASIS.form1, '직접 확인해 주세요.');
-        else if (empty(v)) fix(A1, 'f_' + k, `활동 ${josa(k, '이', '가')} 비어 있습니다`, '', `${S1} > ${k}`, BASIS.apply, `${josa(k, '을', '를')} 적습니다.`);
-        else if (nos(v).length < 15) chk(A1, 'f_' + k, `활동 ${josa(k, '이', '가')} 매우 짧습니다`, `“${cut(v)}”`, `${S1} > ${k}`, BASIS.form6, '충실하게 적었는지 확인합니다.');
+        if (v === null || v === undefined) un(A1, 'f_' + k, `${term} ${k} 칸을 찾지 못했습니다`, '', S1, BASIS.form1, '직접 확인해 주세요.');
+        else if (empty(v)) fix(A1, 'f_' + k, `${term} ${josa(k, '이', '가')} 비어 있습니다`, '', `${S1} > ${k}`, BASIS.apply, `${josa(k, '을', '를')} 적습니다.`);
+        else if (nos(v).length < 15) chk(A1, 'f_' + k, `${term} ${josa(k, '이', '가')} 매우 짧습니다`, `“${cut(v)}”`, `${S1} > ${k}`, BASIS.form6, '충실하게 적었는지 확인합니다.');
       }
       if (/○/.test(F.period || '')) fix(A1, 'period', '적용 기간에 ‘○○○○학년도’가 그대로 남아 있습니다', '', `${S1} > 적용 기간`, BASIS.form1, '시작 학년도를 적습니다(예: 2027학년도부터).');
       else if (F.period && !new RegExp(STD.year).test(F.period)) chk(A1, 'period', `적용 기간의 시작 학년도가 ${STD.year}학년도가 아닙니다`, `“${cut(F.period)}”`, `${S1} > 적용 기간`, BASIS.form1, '학년도를 확인합니다.');
       if (d.schoolBlank) fix(A1, 'school', '학교 이름이 ‘○○초등학교’로 남아 있습니다', '', S1, BASIS.form1, '학교 이름을 적습니다.');
       if (!d.date) chk(A1, 'date', '작성 날짜를 찾지 못했습니다', '', S1, BASIS.form1, '날짜가 있는지 확인합니다.');
       else if (!d.date.y || !d.date.m || !d.date.d) fix(A1, 'date', '작성 날짜가 비어 있습니다', `“${d.date.text}”`, S1, BASIS.form1, '연월일을 적습니다.');
-      if (!d.receiver) chk(A1, 'recv', '수신자(학교운영위원장 귀하)를 찾지 못했습니다', '', S1, BASIS.form1, '수신자를 확인합니다.');
-      else if (/○/.test(d.receiver)) fix(A1, 'recv', '수신자의 학교 이름이 비어 있습니다', `“${d.receiver}”`, S1, BASIS.form1, '학교 이름을 적습니다.');
-      else if (!/운영위원/.test(d.receiver)) fix(A1, 'recv', '수신자가 학교운영위원장이 아닙니다', `“${d.receiver}”`, S1, BASIS.form1, '활동은 학교운영위원회 심의 사항이므로 학교운영위원장으로 고칩니다.');
-      const at = d.attach.map(nos).join('|');
-      if (!d.attach.length) chk(A1, 'attach', '붙임 표시를 찾지 못했습니다', '', S1, BASIS.submit, '붙임(세부 지도계획안, 교육과정 편성표)을 확인합니다.');
-      else {
-        if (/\(\)/.test(at)) fix(A1, 'attach', '붙임의 괄호가 비어 있습니다', d.attach.map((a) => `“${a}”`).join(' '), `${S1} > 붙임`, BASIS.form1, '활동명과 학년을 채웁니다.');
-        if (!/지도계획/.test(at) || !/편성표/.test(at)) chk(A1, 'attach2', '붙임에 세부 지도계획안과 편성표가 모두 있지 않습니다', d.attach.map((a) => `“${a}”`).join(' '), `${S1} > 붙임`, BASIS.submit, '두 가지를 모두 적습니다.');
-        const g = grade && /(\d)학년/.exec(at.replace(/\d{4}학년도/g, '')); if (g && +g[1] !== grade) fix(A1, 'attach3', `붙임의 학년(${g[1]}학년)이 지도 대상(${grade}학년)과 다릅니다`, '', `${S1} > 붙임`, BASIS.self, `${grade}학년으로 고칩니다.`);
-        const a1 = d.attach.map((a) => /(?:붙임)?\s*1?\.?\s*(.+?)\s*활동\s*세부/.exec(a)).find(Boolean);
-        if (a1 && name && !/^\(?\s*\)?$/.test(a1[1]) && !dots(a1[1]).includes(dots(name))) fix(A1, 'attach4', '붙임에 적힌 활동명이 다릅니다', `붙임: “${flat(a1[1])}” / 활동명: “${name}”`, `${S1} > 붙임`, BASIS.self, '활동명을 같게 고칩니다.');
+      if (course) {
+        if (!F.establishment) chk(A1, 'establishment', '설립 구분을 확인해 주세요', '', S1, courseBasis, '국립·공립·사립·기관 중 해당하는 구분에 표시합니다.');
+        if (!F.english) chk(A1, 'english', '영문 과목명을 확인해 주세요', '', S1, courseBasis, '신청서에 영문명을 기입했는지 확인합니다.');
+        const missing = ['성격', '목표', '교수·학습', '평가방향', '평가방법'].filter((s) => !d.courseSections?.includes(s));
+        if (missing.length) chk(A1, 'sections', '과목 교육과정에서 확인하지 못한 항목이 있습니다', missing.join(', '), S2, courseBasis, '서식4에 해당 내용을 작성했는지 확인하세요.');
+        if (!d.attach.some((x) => nos(x).includes('교육과정')) || !d.attach.some((x) => x.includes('편성표'))) chk(A1, 'attach', '과목 교육과정과 편성표의 붙임 표시를 확인하세요', '', S1, courseBasis);
+      } else {
+        if (!d.receiver) chk(A1, 'recv', '수신자(학교운영위원장 귀하)를 찾지 못했습니다', '', S1, BASIS.form1, '수신자를 확인합니다.');
+        else if (/○/.test(d.receiver)) fix(A1, 'recv', '수신자의 학교 이름이 비어 있습니다', `“${d.receiver}”`, S1, BASIS.form1, '학교 이름을 적습니다.');
+        else if (!/운영위원/.test(d.receiver)) fix(A1, 'recv', '수신자가 학교운영위원장이 아닙니다', `“${d.receiver}”`, S1, BASIS.form1, '활동은 학교운영위원회 심의 사항이므로 학교운영위원장으로 고칩니다.');
+        const at = d.attach.map(nos).join('|');
+        if (!d.attach.length) chk(A1, 'attach', '붙임 표시를 찾지 못했습니다', '', S1, BASIS.submit, '붙임(세부 지도계획안, 교육과정 편성표)을 확인합니다.');
+        else {
+          if (/\(\)/.test(at)) fix(A1, 'attach', '붙임의 괄호가 비어 있습니다', d.attach.map((a) => `“${a}”`).join(' '), `${S1} > 붙임`, BASIS.form1, '활동명과 학년을 채웁니다.');
+          if (!/지도계획/.test(at) || !/편성표/.test(at)) chk(A1, 'attach2', '붙임에 세부 지도계획안과 편성표가 모두 있지 않습니다', d.attach.map((a) => `“${a}”`).join(' '), `${S1} > 붙임`, BASIS.submit, '두 가지를 모두 적습니다.');
+          const g = grade && /(\d)학년/.exec(at.replace(/\d{4}학년도/g, '')); if (g && +g[1] !== grade) fix(A1, 'attach3', `붙임의 학년(${g[1]}학년)이 지도 대상(${grade}학년)과 다릅니다`, '', `${S1} > 붙임`, BASIS.self, `${grade}학년으로 고칩니다.`);
+          const a1 = d.attach.map((a) => /(?:붙임)?\s*1?\.?\s*(.+?)\s*활동\s*세부/.exec(a)).find(Boolean);
+          if (a1 && name && !/^\(?\s*\)?$/.test(a1[1]) && !dots(a1[1]).includes(dots(name))) fix(A1, 'attach4', '붙임에 적힌 활동명이 다릅니다', `붙임: “${flat(a1[1])}” / 활동명: “${name}”`, `${S1} > 붙임`, BASIS.self, term + '명을 같게 고칩니다.');
+        }
       }
-      if (d.title2 && name && !same(d.title2, name)) fix(A1, 'title2', '서식1과 서식2의 활동명이 다릅니다', `서식1: “${name}” / 서식2: “${d.title2}”`, `${S2} > 제목`, BASIS.self, '활동명을 같게 고칩니다.');
-      if (out.length === n0) ok(A1, 'ok1', '활동명, 교과, 학년·학기, 시수, 날짜, 수신자, 붙임이 모두 채워져 있습니다');
+      if (d.title2 && name && !same(d.title2, name)) fix(A1, 'title2', term + '명이 신청서와 교육과정에서 다릅니다', `신청서 “${name}” / 교육과정 “${d.title2}”`, `${S2} > 제목`, BASIS.self, term + '명을 같게 고칩니다.');
+      if (out.length === n0 && !out.some((i) => i.level === 'hold')) ok(A1, 'ok1', term + '명, 교과, 학년·학기와 시수 등 기본 항목이 채워져 있습니다');
 
       /* 교재, 교사 */
       const A2 = '교재와 지도교사', n2 = out.length, mb = F.materialBoxes;
       if (mb === null || mb === undefined) un(A2, 'mat', '교재 활용계획의 구분 칸을 찾지 못했습니다', '', S1, BASIS.form1, '직접 확인해 주세요.');
       else if (mb.length && !mb.some((x) => x.on)) fix(A2, 'mat', '교재 구분을 고르지 않았습니다', '기존 개발 도서와 자체 제작 자료 중 표시된 것이 없습니다.', `${S1} > 교재 활용계획`, BASIS.apply, '쓰는 자료에 표시합니다.');
-      if (empty(F.material)) fix(A2, 'matname', '교재/자료명이 비어 있습니다', '', `${S1} > 교재 활용계획`, BASIS.apply, '교재나 자료 이름을 적습니다.');
+      if (empty(F.material) && !(course && mb?.some((x) => x.on && /교수/.test(x.name)))) fix(A2, 'matname', '교재/자료명이 비어 있습니다', '', `${S1} > 교재 활용계획`, BASIS.apply, '교재나 자료 이름을 적습니다.');
       if (empty(F.teacher)) fix(A2, 'teacher', '지도교사 확보 방안이 비어 있습니다', '', `${S1} > 지도교사 확보방안`, BASIS.apply, '운영 방안을 적습니다.');
       else if ((F.teacher.match(/\([123]안\)/g) || []).length === 3) chk(A2, 'teacher', '지도교사 확보 방안 세 가지가 모두 남아 있습니다', '서식의 (1안)~(3안)을 고르지 않은 것으로 보입니다.', `${S1} > 지도교사 확보방안`, BASIS.form1, '실제로 운영할 방안만 남깁니다.');
       if (out.length === n2) ok(A2, 'ok2', '교재 구분·자료명과 지도교사 확보 방안이 있습니다');
     }
 
     /* 남은 예시 문구 */
-    const all = nos(d.L.tables.flatMap((t) => t.cells.map((c) => c.text)).join('\n') + '\n' + d.L.paras.map((p) => p.text).join('\n'));
-    const left = LEFTOVER.filter((s) => all.includes(s));
-    if (left.length) fix(A1, 'leftover', `서식의 설명이나 예시 문구가 ${left.length}곳 남아 있습니다`, left.slice(0, 4).map((s) => `“${s}…”`).join(' '), S2, BASIS.form2, '서식에 들어 있던 안내문과 ‘생태시민’ 예시를 지웁니다.');
+    const all = dots(d.L.tables.flatMap((t) => t.cells.map((c) => c.text)).join('\n') + '\n' + d.L.paras.map((p) => p.text).join('\n'));
+    const left = (course ? ['성격기술방법', '목표기술방법', '교수·학습방향기술요령', '평가방향기술요령', '핵심아이디어기술방법'] : LEFTOVER).filter((s) => all.includes(s));
+    if (left.length) fix(A1, 'leftover', `서식의 설명이나 예시 문구가 ${left.length}곳 남아 있습니다`, left.slice(0, 4).map((s) => `“${s}…”`).join(' '), S2, BASIS.form2, '서식에 들어 있던 안내문과 예시를 지웁니다.');
 
     /* 2. 운영 시수 */
     const A3 = '운영 시수';
     if (d.form1) {
       const n0 = out.length;
-      if ((F.semesters || []).length > 1) fix(A3, 'split', '한 활동을 1·2학기에 나누어 운영합니다', `“${cut(F.target)}”`, `${S1} > 지도 대상/학기`, BASIS.sem, '한 학기 안에 운영하도록 고칩니다.');
+      if ((F.semesters || []).length > 1) fix(A3, 'split', '하나의 활동·과목을 1·2학기에 나누어 운영합니다', `“${cut(F.target)}”`, `${S1} > 지도 대상/학기`, BASIS.sem, '한 학기 안에 운영하도록 고칩니다.');
       if (H != null && H < STD.minHours) fix(A3, 'min', `운영 시수가 ${H}시간으로 10시간보다 적습니다`, '', `${S1} > 운영 시수`, BASIS.min, '10시간 이상으로 편성합니다.');
       if (H != null && grade) {
         const w = STD.weekHours[grade];
         if (H > w) chk(A3, 'week', `운영 시수 ${H}시간이 ${grade}학년 한 학기 기준(${w}시간)보다 많습니다`, '', `${S1} > 운영 시수`, BASIS.week, '총 수업 시간 수를 늘려 편성했는지 확인합니다.');
-        else if (H < w && H >= STD.minHours) chk(A3, 'week', `운영 시수 ${H}시간이 ${grade}학년 한 학기 기준(${w}시간)보다 적습니다`, `같은 학기에 다른 활동이 있으면 모두 더해 ${w}시간이 되는지 봅니다.`, `${S1} > 운영 시수`, BASIS.week, `나머지 ${w - H}시간을 채우는 다른 활동 신청서를 함께 넣어 확인합니다.`);
+        else if (H < w && H >= STD.minHours) chk(A3, 'week', `운영 시수 ${H}시간이 ${grade}학년 한 학기 기준(${w}시간)보다 적습니다`, `같은 학기에 다른 활동이나 과목이 있으면 모두 더해 ${w}시간이 되는지 봅니다.`, `${S1} > 운영 시수`, BASIS.week, `나머지 ${w - H}시간을 채우는 다른 활동·과목 신청서를 함께 넣어 확인합니다.`);
       }
       const hs = [...nos(F.content || '').matchAll(/\((\d+)(?:차시|시간)\)/g)].map((m) => +m[1]);
       if (hs.length > 1 && H != null) { const s = hs.reduce((a, b) => a + b, 0); if (s !== H) Object.assign(fix(A3, 'contentsum', `내용에 적은 시간의 합(${s}시간)이 운영 시수(${H}시간)와 다릅니다`, hs.join(' + ') + ` = ${s}`, `${S1} > 내용`, BASIS.self, '단원별 시간을 맞춥니다.'), { alt: s, src: '내용의 시간 합' }); }
-      if (out.length === n0 && H != null) ok(A3, 'ok3', `운영 시수 ${H}시간은 기준에 맞고, 한 학기에 운영합니다`);
+      if (out.length === n0 && H != null && grade && sem && Policy.hasName(name) && identity.year === STD.year && Policy.schoolKey(info)) ok(A3, 'ok3', `운영 시수 ${H}시간은 기준에 맞고, 한 학기에 운영합니다`);
     }
 
     /* 3. 내용 체계 */
     const A4 = '내용 체계와 성취기준';
-    if (d.needText === null) chk(A4, 'need', '‘필요성 및 목표’ 항목을 찾지 못했습니다', '', S2, BASIS.form2, '서식2에 있는지 확인합니다.');
-    else if (nos(d.needText).length < 60) fix(A4, 'need', '‘필요성 및 목표’가 비어 있거나 매우 짧습니다', '', `${S2} > 1. 필요성 및 목표`, BASIS.form2, '필요성과 목표를 적습니다.');
-    if (!d.system) un(A4, 'system', '내용 체계 표를 찾지 못했습니다', '', `${S2} > 2. 내용 체계`, BASIS.system, '직접 확인해 주세요.');
+    if (!course && d.needText === null) chk(A4, 'need', '‘필요성 및 목표’ 항목을 찾지 못했습니다', '', S2, BASIS.form2, '서식2에 있는지 확인합니다.');
+    else if (!course && nos(d.needText).length < 60) chk(A4, 'need', '‘필요성 및 목표’가 비어 있거나 매우 짧습니다', '', `${S2} > 1. 필요성 및 목표`, BASIS.form2, '필요성과 목표를 적습니다.');
+    if (!d.system) un(A4, 'system', '내용 체계 표를 찾지 못했습니다', '', `${S2} > 내용 체계`, BASIS.system, '직접 확인해 주세요.');
     else {
-      if (!d.system.ideas.length) chk(A4, 'ideas', '핵심아이디어를 찾지 못했습니다', '', `${S2} > 2. 내용 체계`, BASIS.system, '핵심아이디어를 적었는지 확인합니다.');
+      if (!d.system.ideas.length) chk(A4, 'ideas', '핵심아이디어를 찾지 못했습니다', '', `${S2} > 내용 체계`, BASIS.system, '핵심아이디어를 적었는지 확인합니다.');
       const none = Object.entries(d.system.cats).filter(([, v]) => v === null || empty(v)).map(([k]) => k);
-      if (none.length) fix(A4, 'cats', `내용 체계에 ${none.join(', ')} 범주의 내용 요소가 없습니다`, '', `${S2} > 2. 내용 체계`, BASIS.system, '세 범주의 내용 요소를 모두 적습니다.');
+      if (none.length) fix(A4, 'cats', `내용 체계에 ${none.join(', ')} 범주의 내용 요소가 없습니다`, '', `${S2} > 내용 체계`, BASIS.system, '세 범주의 내용 요소를 모두 적습니다.');
       if (d.system.ideas.length && !none.length) ok(A4, 'ok4', `핵심아이디어 ${d.system.ideas.length}개와 세 범주의 내용 요소가 있습니다`);
     }
 
     /* 4. 성취기준 */
     const std = [], dupe = [];
     for (const s of d.standards) { const p = std.find((x) => x.code === s.code); if (!p) std.push(s); else if (!same(p.text, s.text)) dupe.push([p, s]); else dupe.push([p, s, true]); }
-    const W3 = `${S2} > 3. 성취기준`;
+    const W3 = `${S2} > 성취기준`;
     if (!std.length) un(A4, 'std', '성취기준을 찾지 못했습니다', '[5국디설01-01]처럼 번호가 붙은 성취기준이 없습니다.', W3, BASIS.code, '번호가 있는지, 형식이 맞는지 직접 확인해 주세요.');
     else {
       const n0 = out.length;
@@ -149,22 +169,22 @@
       for (const s of std) {
         const why = [];
         if (grade && s.grade !== grade) why.push(`첫 숫자가 ${s.grade}인데 지도 대상은 ${grade}학년`);
-        if (s.letters.length === 1) why.push('활동명 글자가 없어 기존 교과 성취기준 번호처럼 보임');
+        if (s.letters.length === 1) why.push(term + '명 글자가 없어 기존 교과 성취기준 번호처럼 보임');
         else {
           const sub = SUBJECTS.find((x) => x[0] === s.letters[0]);
           if (!sub) why.push(`‘${s.letters[0]}’에 해당하는 편성 교과가 없음`);
           else if (F.subjects && F.subjects.length && !F.subjects.some((x) => x[0] === s.letters[0])) why.push(`‘${s.letters[0]}’(${sub})이 편성 교과(${F.subjects.join(', ')})와 다름`);
-          if (s.letters.length > 4) why.push('활동명 글자가 3자를 넘음');
-          else if (s.letters.length === 2) why.push('활동명 글자가 1자뿐임');
+          if (s.letters.length > 4) why.push(term + '명 글자가 3자를 넘음');
+          else if (s.letters.length === 2) why.push(term + '명 글자가 1자뿐임');
         }
         if (why.length) bad.push([s, why]);
       }
       const key = new Map(); bad.forEach(([s, w]) => { const k = w.join(' · '); key.set(k, (key.get(k) || []).concat(s.code)); });
-      for (const [k, v] of key) fix(A4, 'code', '성취기준 번호의 형식이 맞지 않습니다', `${v.join(', ')}: ${k}`, W3, BASIS.code, grade && F.subjects && F.subjects.length ? `[${grade}${F.subjects[0][0]}○○01-01] 형식으로 고칩니다(○○은 활동명에서 딴 2~3자).` : '번호 형식을 맞춥니다.');
+      for (const [k, v] of key) fix(A4, 'code', '성취기준 번호의 형식이 맞지 않습니다', `${v.join(', ')}: ${k}`, W3, BASIS.code, grade && F.subjects && F.subjects.length ? `[${grade}${F.subjects[0][0]}○○01-01] 형식으로 고칩니다(○○은 ${term}명에서 딴 2~3자).` : '번호 형식을 맞춥니다.');
       const odd = name ? [...new Set(std.filter((s) => s.letters.length > 2 && !isSub(s.letters.slice(1), nos(name))).map((s) => s.letters.slice(1)))] : [];
-      if (odd.length) chk(A4, 'codename', `번호의 활동명 글자 ‘${odd.join(', ')}’가 활동명 “${name}”에서 나온 글자가 아닙니다`, '', W3, BASIS.code, '활동명을 바꾸면서 번호를 고치지 않은 것인지 확인합니다.');
+      if (odd.length) chk(A4, 'codename', `번호의 ${term}명 글자 ‘${odd.join(', ')}’가 ${term}명 “${name}”에서 나온 글자가 아닙니다`, '', W3, BASIS.code, term + '명을 바꾸면서 번호를 고치지 않은 것인지 확인합니다.');
       const lets = [...new Set(std.map((s) => s.letters))]; if (lets.length > 1) {
-        if (new Set(lets.map((l) => l.slice(1))).size > 1) fix(A4, 'codemix', '성취기준 번호의 활동명 글자가 서로 다릅니다', lets.join(', '), W3, BASIS.code, '한 활동 안에서는 같은 글자를 씁니다.');
+        if (new Set(lets.map((l) => l.slice(1))).size > 1) fix(A4, 'codemix', '성취기준 번호의 ' + term + '명 글자가 서로 다릅니다', lets.join(', '), W3, BASIS.code, '같은 신청서에서는 같은 글자를 씁니다.');
         else chk(A4, 'codemix', '성취기준 번호의 교과 글자가 여러 가지입니다', lets.join(', '), W3, BASIS.code, '편성 교과가 여러 개라서 나눈 것인지 확인합니다.');
       }
       const byArea = {}; std.forEach((s) => (byArea[s.area] ||= []).push(s.no));
@@ -177,7 +197,7 @@
     const text = new Map(std.map((s) => [s.code, s.text]));
 
     /* 5. 단원 지도계획 */
-    const A5 = '단원 지도계획', W4 = `${S2} > 4. 지도의 실제 > 단원 지도계획`;
+    const A5 = '단원 지도계획', W4 = `${S2} > 단원 지도계획`;
     const U = d.unit;
     if (!U || !U.rows.length) un(A5, 'unit', '단원 지도계획 표를 찾지 못했습니다', '차시와 학습 내용이 있는 표가 없습니다.', W4, BASIS.plan, '직접 확인해 주세요.');
     else {
@@ -185,7 +205,8 @@
       if (U.odd.length) un(A5, 'odd', `차시를 읽지 못한 줄이 ${U.odd.length}개 있습니다`, U.odd.slice(0, 4).map((r) => `“${r.lessonText || '빈칸'}” ${cut(r.topic, 16)}`).join(' / '), W4, BASIS.plan, '차시가 비었거나 다르게 적혔는지 확인합니다.');
       const cnt = new Map(); R.forEach((r) => { for (let i = r.lesson.from; i <= Math.min(r.lesson.to, r.lesson.from + 60); i++) cnt.set(i, (cnt.get(i) || 0) + 1); });
       const max = Math.max(0, ...cnt.keys()), miss = [], dup = [];
-      for (let i = 1; i <= max; i++) { if (!cnt.has(i)) miss.push(i); else if (cnt.get(i) > 1) dup.push(i); }
+      for (let i = 1; i <= Math.min(max, 500); i++) { if (!cnt.has(i)) miss.push(i); else if (cnt.get(i) > 1) dup.push(i); }
+      if (max > 500) un(A5, 'oddmax', '차시 번호가 너무 커서 전체 순서를 확인하지 못했습니다', '', W4, BASIS.plan, '차시 표기를 확인하세요.');
       if (miss.length) fix(A5, 'miss', `지도계획에서 ${miss.join(', ')}차시가 빠졌습니다`, '', W4, BASIS.plan, '빠진 차시를 넣거나 번호를 고칩니다.');
       if (dup.length) fix(A5, 'dup', `지도계획에서 ${dup.join(', ')}차시가 겹칩니다`, '', W4, BASIS.plan, '차시 번호를 고칩니다.');
       R.filter((r) => r.lesson.to < r.lesson.from).forEach((r) => fix(A5, 'rev', `차시 범위가 거꾸로입니다: ${r.lessonText}`, '', W4, BASIS.plan, '번호를 고칩니다.'));
@@ -205,7 +226,7 @@
       }
       const dt = new Map(); R.forEach((r) => { const k = nos(r.content); if (k.length > 12) dt.set(k, (dt.get(k) || []).concat(r)); });
       for (const v of dt.values()) if (v.length > 1) chk(A5, 'samecontent', `${v.map((r) => span(r.lesson)).join(', ')}의 학습 내용이 똑같습니다`, `“${cut(v[0].content)}”`, W4, BASIS.form6, '복사한 뒤 고치지 않은 것인지 확인합니다.');
-      if (out.length === n0) ok(A5, 'ok6', `1~${max}차시가 빠짐없이 이어지고, 모든 성취기준을 다룹니다`);
+      if (out.length === n0 && std.length) ok(A5, 'ok6', `1~${max}차시가 빠짐없이 이어지고, 모든 성취기준을 다룹니다`);
     }
     function diffText(raw, cs, area, where, label) {
       cs.forEach((c, i) => {
@@ -216,7 +237,7 @@
     function firstDiff(a, b) { a = flat(a); const x = nos(a), y = nos(b); let i = 0; while (i < x.length && x[i] === y[i]) i++; let k = 0, j = 0; while (j < a.length && k < i) { if (a[j] !== ' ') k++; j++; } const s = Math.max(0, j - 10); return (s ? '…' : '') + a.slice(s, j + 22) + (j + 22 < a.length ? '…' : ''); }
 
     /* 6. 평가계획 */
-    const A6 = '평가계획', W5 = `${S2} > 4. 지도의 실제 > 평가계획`, E = d.eval;
+    const A6 = '평가계획', W5 = `${S2} > 평가계획`, E = d.eval;
     if (!E || !E.length) un(A6, 'eval', '평가계획 표를 찾지 못했습니다', '성취기준과 성취수준이 있는 표가 없습니다.', W5, BASIS.evalp, '직접 확인해 주세요.');
     else {
       const n0 = out.length, tag = (e) => (e.codes[0] ? e.codes[0].code : e.when || '평가');
@@ -258,7 +279,7 @@
           if (un1.length) fix(A6, 'emark', '지도계획의 평가 표시와 평가계획의 차시가 다릅니다', `평가계획: ${un1.map((e) => span(e.lesson)).join(', ')} / 지도계획의 평가 표시: ${marks.map((r) => span(r.lesson)).join(', ')}`, W5, BASIS.self, '두 표의 차시를 맞춥니다.');
         }
       }
-      if (out.length === n0) ok(A6, 'ok7', `성취기준 ${std.length}개를 모두 평가하고, 시기·수준·방법이 채워져 있습니다`);
+      if (out.length === n0 && std.length) ok(A6, 'ok7', `성취기준 ${std.length}개를 모두 평가하고, 시기·수준·방법이 채워져 있습니다`);
     }
 
     /* 7. 편성표 */
@@ -308,6 +329,14 @@
       else {
         const tot = {}; core.forEach((r) => { if (r.group) tot[r.group] = (tot[r.group] || 0) + S.blocks.reduce((a, b) => a + (r.vals[b.grade].total || 0), 0); });
         const lost = core.filter((r) => !r.group); if (lost.length) chk(A, 'nogroup', `“${lost.map((r) => r.name).join(', ')}”이 어느 교과(군)에 속하는지 알 수 없습니다`, '', SCH, BASIS.range, '편성 교과(군)를 확인합니다.');
+        for (const host of ['음악', '미술']) {
+          const rows = core.filter((r) => r.subject === host || r.host === host);
+          if (!rows.some((r) => r.subject === host)) continue;
+          const hours = rows.reduce((a, r) => a + S.blocks.reduce((s, b) => s + (r.vals[b.grade].total || 0), 0), 0);
+          const unsure = core.some((r) => r.kind === 'activity' && r.group === '예술' && !r.host) ||
+            rows.some((r) => S.blocks.some((b) => r.vals[b.grade].total == null));
+          if (hours < STD.artHours) (unsure ? chk : fix)(A, 'art' + host, `${host}에서 확인된 시수가 ${hours}시간입니다`, `학년군 기준 ${STD.artHours}시간`, SCH, BASIS.arts, '이 교과에 편성한 학교자율시간을 포함해 확인하세요.');
+        }
         const cre = S.rows.find((r) => r.kind === 'cSum'); if (cre) tot['창의적 체험활동'] = S.blocks.reduce((a, b) => a + (cre.vals[b.grade].total || 0), 0);
         for (const [g, [base, lo, hi]] of Object.entries(STD.band[bk])) {
           const t = tot[g]; if (t === undefined) { un(A, 'nog', `편성표에서 ${josa(g, '을', '를')} 읽지 못했습니다`, '', SCH, BASIS.range, '직접 확인해 주세요.'); continue; }
@@ -325,11 +354,11 @@
       if (B) {
         const acts = core.filter((r) => r.kind === 'activity' && (r.vals[B.grade].h1 || r.vals[B.grade].h2));
         const me = acts.find((r) => name && same(r.name.replace(/\(.*?\)|\d$/g, ''), name.replace(/\(.*?\)|\d$/g, ''))) || (acts.length === 1 ? acts[0] : null);
-        if (!acts.length) fix(A, 'noact', `편성표의 ${B.grade}학년에 학교자율시간이 편성되어 있지 않습니다`, '', SCH, BASIS.self, '활동과 시수를 편성표에 넣습니다.');
-        else if (!me) chk(A, 'actname', `편성표에서 “${name}”을 찾지 못했습니다`, `편성표의 활동: ${acts.map((r) => r.name).join(', ')}`, SCH, BASIS.self, '활동명을 맞춥니다.');
+        if (!acts.length) fix(A, 'noact', `편성표의 ${B.grade}학년에 학교자율시간이 편성되어 있지 않습니다`, '', SCH, BASIS.self, term + '과 시수를 편성표에 넣습니다.');
+        else if (!me) chk(A, 'actname', `편성표에서 “${name}”을 찾지 못했습니다`, `편성표의 ${term} 목록: ${acts.map((r) => r.name).join(', ')}`, SCH, BASIS.self, '활동명을 맞춥니다.');
         else {
           const v = me.vals[B.grade];
-          if (name && !same(me.name.replace(/\(.*?\)|\d$/g, ''), name.replace(/\(.*?\)|\d$/g, ''))) chk(A, 'actname', '편성표의 활동명이 신청서와 다릅니다', `편성표: “${me.name}” / 신청서: “${name}”`, SCH, BASIS.self, '활동명을 맞춥니다.');
+          if (name && !same(me.name.replace(/\(.*?\)|\d$/g, ''), name.replace(/\(.*?\)|\d$/g, ''))) chk(A, 'actname', '편성표의 ' + term + '명이 신청서와 다릅니다', `편성표: “${me.name}” / 신청서: “${name}”`, SCH, BASIS.self, '활동명을 맞춥니다.');
           if (sem) {
             const h = v['h' + sem] || 0, o = v['h' + (3 - sem)] || 0;
             if (!h && o) fix(A, 'actsem', `편성표에는 ${3 - sem}학기에 편성되어 있습니다`, `신청서: ${sem}학기`, SCH, BASIS.self, '운영 학기를 맞춥니다.');
@@ -411,30 +440,20 @@
       const blank = C.filter((c) => !c.mark), x = C.filter((c) => /^[xX×✕✗ⅹ]$/.test(c.mark));
       if (blank.length) fix(A8, 'clblank', `체크리스트의 검토 결과 ${blank.length}칸이 비어 있습니다`, blank.length === C.length ? '전부 비어 있음' : blank.slice(0, 3).map((c) => `“${cut(c.item, 24)}”`).join(' '), '체크리스트', BASIS.form6, '○ 또는 X를 적습니다.');
       if (x.length) chk(A8, 'clx', `체크리스트에 X로 표시한 항목이 ${x.length}개 있습니다`, x.map((c) => `“${cut(c.item, 30)}”`).join(' '), '체크리스트', BASIS.form6, '보완 계획을 확인합니다.');
-      if (!blank.length && !x.length) ok(A8, 'ok9', `체크리스트 ${C.length}칸이 모두 채워져 있습니다`);
+      const other = C.filter((c) => c.mark && !/^[○◯〇OoＯ]$/.test(c.mark) && !x.includes(c));
+      if (other.length || !C.length || C.reduce((n, c) => n + (c.span || 1), 0) !== (course ? 14 : 15)) chk(A8, 'clshape', '체크리스트의 항목 수와 표시를 확인하세요', `인식 ${C.length}개, ○·X 외 표시 ${other.length}개`, '체크리스트', BASIS.form6, '서식과 대조하여 누락된 항목이 있는지 확인하세요.');
+      else if (!blank.length && !x.length) ok(A8, 'ok9', `체크리스트 ${C.length}칸이 모두 채워져 있습니다`);
     }
     causes();
-    return { items: out, info: { name, grade, sem, hours: H, subjects: F.subjects || [], school: F.school !== undefined ? F.school : d.school } };
+    return { items: out, info };
   }
 
-  /* 여러 신청서를 함께 볼 때만 알 수 있는 것: 같은 학교의 활동명, 학기별 시수, 활동 수 */
-  function cross(list) {
-    const out = list.map(() => []);
-    const by = (f) => { const m = new Map(); list.forEach((x, i) => { const k = f(x); if (k) m.set(k, (m.get(k) || []).concat(i)); }); return m; };
-    const sc = (x) => x.school || '학교 미확인', S1 = '서식1 활동 계획서';
-    for (const v of by((x) => x.name && sc(x) + '|' + dots(x.name)).values()) if (v.length > 1) v.forEach((i) => out[i].push({ level: 'fix', area: '여러 신청서 비교', id: 'xname', title: `활동명 “${list[i].name}”이 다른 신청서와 같습니다`, detail: v.filter((j) => j !== i).map((j) => list[j].file).join(', '), where: `${S1} > 활동명`, basis: BASIS.name, how: '활동명을 다르게 정합니다(예: 이름 뒤에 학년을 붙임). 같은 신청서를 두 번 넣은 것이면 하나를 지웁니다.' }));
-    for (const v of by((x) => x.grade && x.sem && `${sc(x)}|${x.grade}|${x.sem}`).values()) {
-      const { grade, sem } = list[v[0]], sum = v.reduce((a, i) => a + (list[i].hours || 0), 0), w = STD.weekHours[grade];
-      if (v.length > STD.maxPerSemester) v.forEach((i) => out[i].push({ level: 'fix', area: '여러 신청서 비교', id: 'xmax', title: `${grade}학년 ${sem}학기 활동이 ${v.length}개입니다`, detail: v.map((j) => list[j].name).join(', '), where: S1, basis: BASIS.max, how: '한 학기 3개 이내로 줄입니다.' }));
-      if (v.length > 1) v.forEach((i) => out[i].push({ level: sum === w ? 'pass' : 'check', area: '여러 신청서 비교', id: 'xsum', title: `${grade}학년 ${sem}학기 활동 ${v.length}개를 더하면 ${sum}시간입니다${sum === w ? '' : `(기준 ${w}시간)`}`, detail: v.map((j) => `${list[j].name} ${list[j].hours}시간`).join(' + '), where: S1, basis: BASIS.week, how: sum === w ? '' : '학기별 1주 시수를 확보했는지 확인합니다.', clears: sum === w ? 'week' : null }));
-    }
-    return out;
-  }
+  const cross = (list) => Policy.cross(list, STD, BASIS);
 
   /* 지난 파일의 지적과 새 파일의 지적을 비교한다. 새 파일에서 그 부분을 읽지 못했으면 고쳐진 것으로 보지 않는다. */
   const MANY = new Set('cell rowsum diffsum colsum grand bandsum range over elevel esame ecopy emethod ewhen esem ehow elesson enocode stdtext stdmix stdend nocontent notopic samecontent rev dupcode code nog'.split(' '));
   function compare(prev, now) {
-    const todo = (l) => l.filter((i) => ['fix', 'check', 'unread'].includes(i.level) && i.area !== '여러 신청서 비교');
+    const todo = (l) => l.filter((i) => ['fix', 'check', 'unread', 'hold'].includes(i.level) && i.area !== '여러 신청서 비교');
     // 학년과 성취기준 번호는 남기고, 바뀔 수 있는 숫자만 지운 이름
     const nameOf = (i) => i.id + '|' + (i.id === 'cell' ? i.title.replace(/ \d+ → \d+$/, '') : i.title.replace(/\[[^\]]*\]|\d학년|\d학기|\d+/g, (m) => (/^\d+$/.test(m) ? '#' : m)).replace(/#(, #)+/g, '#'));
     const parts = (i) => [i, ...(i.kids || [])];
@@ -460,5 +479,5 @@
     ['헌법 가치', '헌법 이념과 가치에 어긋나는 내용은 없는가?', BASIS.neutral],
   ].map(([title, detail, basis], i) => ({ level: 'human', area: '직접 확인', id: 'h' + i, title, detail, basis, where: '', how: '' }));
 
-  return { check, cross, compare, HUMAN, STD, BASIS };
+  return { check, hasSchool: Policy.hasSchool, cross, compare, HUMAN, STD, BASIS };
 });

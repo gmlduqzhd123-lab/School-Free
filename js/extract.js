@@ -65,14 +65,21 @@
   }
 
   /* ---------- 서식1 ---------- */
-  const LABELS = [/^활동명$/, /^편성교과(\(군\))?$/, /^지도대상(\/학기)?$/, /^운영시수$/, /^활동$/, /^(개설)?필요성$/, /^목표$/, /^내용$/, /^교재활용계획$/, /^구분$/, /^교재\/?자료명$/, /^관련교육과정$/, /^적용기간$/, /^지도교사확보방안$/, /^기타특이사항$/];
+  const LABELS = [/^과목명$/, /^학교명(\(기관명\))?$/, /^설립구분$/, /^활동명$/, /^편성교과(\(군\))?$/, /^지도대상(\/학기)?$/, /^운영시수$/, /^활동$/, /^(개설)?필요성$/, /^목표$/, /^내용$/, /^교재활용계획$/, /^구분$/, /^교재\/?자료명$/, /^관련교육과정$/, /^적용기간$/, /^지도교사확보방안$/, /^기타특이사항$/];
   const isLabel = (k) => LABELS.some((r) => r.test(k));
   function form1(L) {
-    const t = L.tables.find((x) => x.cells.some((c) => /^활동명$/.test(c.key)) && x.cells.some((c) => /운영시수/.test(c.key)));
+    const t = L.tables.find((x) => x.cells.some((c) => /^(활동|과목)명$/.test(c.key)) && x.cells.some((c) => /운영시수/.test(c.key)));
     if (!t) return null;
     const get = (re) => joined(rightOf(t, (k) => re.test(k), isLabel));
     const f = { table: t };
-    f.name = get(/^활동명$/);
+    const title = get(/^과목명$/);
+    f.kind = title === null ? 'activity' : /과목신설승인/.test(nos(L.text)) ? 'new' : 'existing';
+    f.name = title === null ? get(/^활동명$/) : flat(title.split(/영\s*문\s*명/)[0].replace(/한\s*글\s*명\s*[:：]?/, ''));
+    if (title !== null) {
+      f.english = flat(title.split(/영\s*문\s*명\s*[:：]?/)[1] || '');
+      f.establishment = boxes(get(/^설립구분$/) || '').find((b) => b.on)?.name.match(/국립|공립|사립|기관/)?.[0];
+    }
+    f.schoolText = get(/^학교명/);
     const subj = get(/^편성교과/);
     if (subj !== null) {
       const b = boxes(subj);
@@ -82,16 +89,26 @@
     }
     const tgt = nos(get(/^지도대상/) || '');
     f.target = tgt;
-    let m = /([3-6](?:[~\-,·]?[3-6])*)\)?학년/.exec(tgt) || /^\(?([3-6])\)?\//.exec(tgt);
-    f.grades = m ? [...new Set(m[1].match(/[3-6]/g).map(Number))] : [];
-    if (m && /[~\-]/.test(m[1]) && f.grades.length === 2) { const [a, b] = f.grades; f.grades = []; for (let i = a; i <= b; i++) f.grades.push(i); }
+    const grades = new Set();
+    for (const m of tgt.matchAll(/([3-6](?:[~∼\-,·/]?[3-6])*)\)?학년(?!도)/g)) {
+      const values = m[1].match(/[3-6]/g).map(Number);
+      for (const n of values) grades.add(n);
+      if (/[~∼\-]/.test(m[1]) && values.length === 2) {
+        for (let n = values[0] + 1; n < values[1]; n++) grades.add(n);
+      }
+    }
+    const short = /^\(?([3-6])\)?\//.exec(tgt);
+    if (!grades.size && short) grades.add(+short[1]);
+    f.grades = [...grades].sort();
     f.semesters = [...new Set((tgt.match(/[12](?=[^\d학년]*학기)/g) || []).map(Number))];
     if (/1[,·~\-]2\)?학기|연중|1년/.test(tgt)) f.semesters = [1, 2];
     const hr = get(/^운영시수$/); f.hoursText = hr;
-    m = /(\d+)/.exec(nos(hr || '')); f.hours = m ? +m[1] : null;
+    const hours = nos(hr).replace(/^총/, '').replace(/^\((.+)\)$/, '$1').replace(/(?:시간|차시)$/, '').replace(/^\((\d+)\)$/, '$1');
+    f.hours = /^\d{1,4}$/.test(hours) ? +hours : null;
     f.need = get(/^(개설)?필요성$/); f.goal = get(/^목표$/); f.content = get(/^내용$/);
     const mt = joined(rightOf(t, (k) => /^구분$/.test(k), (k) => /^교재\/?자료명$/.test(k)));
     f.materialBoxes = mt === null ? null : boxes(mt);
+    f.year = Number(/(20\d{2})학년도/.exec(nos(get(/^적용기간$/)))?.[1]) || null;
     f.material = get(/^교재\/?자료명$/);
     f.curriculum = get(/^관련교육과정$/); f.period = get(/^적용기간$/); f.teacher = get(/^지도교사/); f.etc = get(/^기타/);
     return f;
@@ -213,6 +230,7 @@
     for (const t of L.tables) {
       if (skip.has(t)) continue;
       for (const c of t.cells) {
+        if (/성취기준\(예\)|성취기준설계→/.test(c.key)) continue;
         const cs = codes(c.text); if (!cs.length) continue;
         cs.forEach((k, i) => {
           let s = statement(c.text.slice(k.end, i + 1 < cs.length ? cs[i + 1].at : undefined));
@@ -222,6 +240,7 @@
       }
     }
     for (const p of L.paras) if (!p.table) {
+      if (/성취기준\(예\)/.test(nos(p.text))) continue;
       const cs = codes(p.text); if (cs.length !== 1) continue;
       const s = statement(p.text.slice(cs[0].end)); if (/다\.?$/.test(s) && s.length > 8) out.push(Object.assign(cs[0], { text: s, order: p.order }));
     }
@@ -307,7 +326,7 @@
   function checklist(L) {
     const t = L.tables.find((x) => /평가지표/.test(x.key) && /검토결과/.test(x.key)); if (!t) return null;
     const h = t.cells.find((c) => /검토결과/.test(c.key)), out = [];
-    for (const c of t.cells) if (c.col === h.col && c.row > h.row) out.push({ mark: c.key, item: t.g[c.row][h.col - 1] ? flat(t.g[c.row][h.col - 1].text.split('\n')[0]).replace(/^[∘◦○·\s]+/, '') : '' });
+    for (const c of t.cells) if (c.col === h.col && c.row > h.row) out.push({ mark: c.key, span: c.rs, item: t.g[c.row][h.col - 1] ? flat(t.g[c.row][h.col - 1].text.split('\n')[0]).replace(/^[∘◦○·\s]+/, '') : '' });
     return out;
   }
 
@@ -318,16 +337,34 @@
     const o = { L, form1: f1, unit, eval: ev, standards: standards(L, skip), system: system(L), schedule: schedule(L), checklist: checklist(L) };
     let m = L.paras.map((p) => /^([가-힣○]+(?:초등학교|분교|학교))장(?!의)/.exec(nos(p.text))).find(Boolean); o.school = m && !/○/.test(m[1]) ? m[1] : null;
     o.schoolBlank = !!(m && /○/.test(m[1]));
+    const written = nos(f1?.schoolText || L.paras.map((p) => /^학교명[:：]([가-힣]+(?:초등학교|분교))$/.exec(nos(p.text))).find(Boolean)?.[1]);
+    if (written && !/[○◯□△]/.test(written)) {
+      o.schoolConflict = !!o.school && o.school !== written;
+      o.school = o.schoolConflict ? null : written;
+    }
+    o.district = /(?:^|\n)(?:관할)?교육지원청(?:명)?\s*[:：]\s*([가-힣]+?)(?:교육지원청)?(?:\s|$)/.exec(body)?.[1];
+    o.isGuide = /2027학년도초등학교자율시간설계.운영지침/.test(nos(body)) && /과목신설승인신청서/.test(nos(body)) && /CONTENTS/.test(body)
+      || /고시외신설교과\(목\)인정도서승인신청안내/.test(nos(body));
     m = /^[ \t]*(20\d\d)?\s*[○]*\s*년\s*(\d{1,2})?\s*월\s*(\d{1,2})?\s*일\s*$/m.exec(body); o.date = m ? { y: m[1], m: m[2], d: m[3], text: flat(m[0]) } : null;
     const rec = L.paras.find((p) => /위원장.*귀하|귀하$/.test(nos(p.text))); o.receiver = rec ? flat(rec.text) : null;
+    const recipient = /^([가-힣]+초등학교)운영위원장귀하$/.exec(nos(o.receiver))?.[1];
+    if (recipient && !o.schoolConflict) {
+      o.schoolConflict = !!o.school && o.school !== recipient;
+      o.school = o.schoolConflict ? null : recipient;
+    }
     o.attach = []; const ai = L.paras.findIndex((p) => /^붙임/.test(nos(p.text)));
     if (ai >= 0) for (let i = ai; i < Math.min(ai + 4, L.paras.length); i++) { const s = nos(L.paras[i].text); if (/^\d{4}년|^년월일/.test(s)) break; if (/1부|편성표|지도계획/.test(s)) o.attach.push(flat(L.paras[i].text)); }
-    const tt = [...L.tables.flatMap((t) => t.cells.map((c) => c.text)), ...L.paras.map((p) => p.text)].map((s) => /^학교자율시간활동\((.+)\)$/.exec(nos(s))).find(Boolean);
+    const tt = [...L.tables.flatMap((t) => t.cells.map((c) => c.text)), ...L.paras.map((p) => p.text)].map((s) => /^학교자율시간(?:활동|과목)\((.+)\)$/.exec(nos(s))).find(Boolean);
     o.title2 = tt ? tt[1] : null;
     const nc = L.tables.flatMap((t) => t.cells).find((c) => /^(1\.)?필요성및목표/.test(c.key));
     if (nc) o.needText = nc.text.replace(/^\s*(1\.)?\s*필요성\s*및\s*목표\s*/, '').trim();
     else { const i = L.paras.findIndex((p) => /^(1\.)?필요성및목표$/.test(nos(p.text))); if (i >= 0) { const a = []; for (let j = i + 1; j < L.paras.length && !/^(2\.)?내용체계/.test(nos(L.paras[j].text)); j++) a.push(L.paras[j].text); o.needText = a.join('\n').trim(); } else o.needText = null; }
-    o.isSubjectForm = !f1 && /고시외과목|과목신설|과목개설승인/.test(nos(body));
+    o.isSubjectForm = f1 ? f1.kind !== 'activity' : /고시외과목|과목신설|과목개설승인/.test(nos(body));
+    if (o.isSubjectForm) {
+      const content = dots(body).replace(/ㆍ|․|‧/g, '·');
+      o.courseSections = ['성격', '목표', '교수·학습', '평가방향', '평가방법'].filter((s) => dots(content).includes(s));
+      o.needText = null;
+    }
     return o;
   }
   return { extract, SUBJECTS, GROUPS, nos, dots, flat, codes, num };

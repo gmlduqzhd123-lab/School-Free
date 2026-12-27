@@ -1,0 +1,115 @@
+// 기기에서 명시적으로 저장한 검토 기록만 처리한다. 원본 문서와 표의 본문은 저장하지 않는다.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./rules'), require('./policy'), require('./extract'));
+  else root.Records = factory(root.Rules, root.Policy, root.Extract);
+})(globalThis, function (Rules, Policy, Extract) {
+  'use strict';
+  const format = 'School-Free/2027/review-1';
+  async function fingerprint(bytes) {
+    if (!globalThis.crypto?.subtle) return null;
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  function identity(x) {
+    return JSON.stringify([x.district, x.school, x.year, x.grade, x.sem, x.kind, x.name]);
+  }
+  const allowed = ['school', 'district', 'year', 'kind', 'grades', 'semesters', 'hours', 'name', 'subjects',
+    'review', 'book', 'confirmed', 'parts', 'establishment', 'materialUse', 'imported'];
+  function issues(items) {
+    return JSON.stringify(items.filter((i) => ['hold', 'check', 'fix', 'unread'].includes(i.level))
+      .map((i) => [i.level, i.id, i.title]).sort());
+  }
+  function snapshot(docs, sheets, school) {
+    if (!docs.length || docs.some((d) => !d.hash)) throw Error('원본을 식별하지 못했습니다. HTTPS에서 원본을 다시 여세요.');
+    const files = docs.map((d) => {
+      const info = d.res.info;
+      const over = Object.fromEntries(allowed.filter((k) => Object.hasOwn(d.over, k)).map((k) => [k, d.over[k]]));
+      const sources = {};
+      for (const k of ['plan', 'summary']) if (d.over[k]) {
+        const s = sheets.find((a) => a.id === d.over[k]);
+        sources[k] = s && s.hash ? [s.hash, s.name, d.over[k + 'School']] : [];
+      }
+      return { file: d.file, hash: d.hash, issues: issues(d.items), identity: identity(info), over, sources, marks: d.marks, draft: d.draft, base: d.base };
+    });
+    const drafts = [];
+    for (const [key, entry] of school) {
+      const members = docs.filter((d) => Policy.schoolKey(d.res.info) === key).map((d) => d.hash).sort();
+      if (members.length) drafts.push({ key, members, ...entry });
+    }
+    return JSON.stringify({ format, savedAt: new Date().toISOString(), files, drafts });
+  }
+  const object = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
+  const string = (v) => typeof v === 'string' && v.length <= 1000000;
+  const check = (cond) => { if (!cond) throw Error('점검기에서 저장한 검토 기록 파일을 선택하세요.'); };
+  function readFields(raw) {
+    check(object(raw));
+    const fields = {};
+    const lists = { grades: [3, 4, 5, 6], semesters: [1, 2], subjects: Extract.SUBJECTS };
+    for (const k of allowed) if (Object.hasOwn(raw, k)) {
+      const v = raw[k];
+      if (k === 'hours' || k === 'year') check(v === null || Number.isInteger(v) && v >= 0 && v < 10000);
+      else if (lists[k]) check(Array.isArray(v) && v.length <= lists[k].length && v.every((n) => lists[k].includes(n)));
+      else if (k === 'confirmed') check(Array.isArray(v) && v.length <= 100 && v.every(string));
+      else if (k === 'kind') check(Object.hasOwn(Policy.kinds, v));
+      else if (k === 'review') check(['', '자료 보완 요청', '재검토', '검토 완료'].includes(v));
+      else if (k === 'book') check(['', 'none', 'develop', 'market'].includes(v));
+      else if (k === 'imported') check(object(v) && Object.keys(v).every((a) => ['parts', 'establishment', 'materialUse'].includes(a) && string(v[a])));
+      else check(string(v) || (k === 'district' || k === 'school') && v === null);
+      fields[k] = v;
+    }
+    return fields;
+  }
+  function plan(text, docs, sheets) {
+    let data;
+    try { data = JSON.parse(text); } catch { check(false); }
+    check(data?.format === format && Array.isArray(data.files) && data.files.length && Array.isArray(data.drafts));
+    const accepted = [], skipped = [], drafts = new Map();
+    const counts = new Map();
+    for (const f of data.files) {
+      check(object(f) && string(f.file) && string(f.hash) && /^[a-f0-9]{64}$/.test(f.hash));
+      counts.set(f.hash, (counts.get(f.hash) || 0) + 1);
+    }
+    for (const f of data.files) {
+      const matches = docs.filter((d) => d.hash === f.hash);
+      if (matches.length !== 1 || counts.get(f.hash) !== 1) { skipped.push(f.file); continue; }
+      const d = matches[0], over = readFields(f.over);
+      const x = Rules.check(d.doc, over).info;
+      const edited = ['school', 'district', 'year', 'grades', 'semesters', 'kind', 'name'].some((k) => k in d.over);
+      if (identity(x) !== f.identity || edited && identity(d.res.info) !== f.identity) { skipped.push(f.file); continue; }
+      check(object(f.sources) && object(f.marks));
+      let missing = false;
+      for (const k of ['plan', 'summary']) if (f.sources[k]) {
+        check(Array.isArray(f.sources[k]));
+        const [hash, name, key] = f.sources[k];
+        const candidates = sheets.filter((s) => s.hash && s.hash === hash && s.name === name && (s.type === 'summary') === (k === 'summary'));
+        if (candidates.length === 1 && key && key === Policy.schoolKey(x)) {
+          over[k] = candidates[0].id;
+          over[k + 'School'] = key;
+        } else {
+          over[k] = -1;
+          missing = true;
+        }
+      }
+      if (missing && over.review === '검토 완료') over.review = '재검토';
+      const marks = Object.create(null);
+      for (const [k, m] of Object.entries(f.marks)) {
+        check(k.includes('|') && object(m) && string(m.memo) && typeof m.use === 'boolean');
+        marks[k] = { use: m.use, memo: m.memo, set: !!m.set };
+      }
+      check(f.draft === undefined || string(f.draft) && string(f.base));
+      accepted.push({ d, info: x, missing, issues: f.issues || "", values: { over, marks, draft: f.draft, base: f.base } });
+    }
+    // 학교 전체 의견은 저장 당시에 포함된 원본이 모두 일치할 때만 이어 붙인다.
+    const byDoc = new Map(accepted.map((a) => [a.d, a.info]));
+    for (const entry of data.drafts) {
+      check(object(entry) && string(entry.key) && string(entry.text) && string(entry.base) && Array.isArray(entry.members));
+      const group = docs.filter((d) => Policy.schoolKey(byDoc.get(d) || d.res.info) === entry.key);
+      if (group.length && group.every((d) => byDoc.has(d)) &&
+          JSON.stringify(group.map((d) => d.hash).sort()) === JSON.stringify(entry.members)) {
+        drafts.set(entry.key, { text: entry.text, base: entry.base });
+      }
+    }
+    return { accepted, skipped, drafts, draftsSkipped: data.drafts.length - drafts.size };
+  }
+  return { fingerprint, snapshot, plan, issues };
+});

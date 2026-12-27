@@ -66,6 +66,7 @@ node --test tests/cross.js tests/sheets.js tests/flow.js
 python3 tests/regression.py
 python3 tests/browser.py
 python3 tests/workflow.py
+python3 tests/upgrade.py
 ```
 
 - `js/reader.js`와 `js/extract.js`에서 한글 문서를 읽습니다. `js/rules.js`에 기준과 근거, `js/policy.js`에 여러 신청서의 비교 조건과 승인 절차가 있습니다.

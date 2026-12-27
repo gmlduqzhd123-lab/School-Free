@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex">
 <title>학교자율시간 신청서 점검기</title>
 <meta name="description" content="2027학년도 학교자율시간 활동·과목 신청서와 시수 편성표를 점검하고 학교별로 취합합니다. 파일은 밖으로 전송되지 않습니다.">
-<meta name="theme-color" content="#143653">
+<meta name="theme-color" content="#2656eb">
 <meta name="apple-mobile-web-app-title" content="신청서 점검기">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ko_KR">
@@ -23,12 +23,14 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="preload" href="fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="home.css?v=12">
 </head>
 <body>
 <header class="top">
   <a class="title" id="home" href="#welcome" title="첫 화면으로" aria-label="학교자율시간 신청서 점검기 2027학년도 첫 화면으로">
-    <svg class="brand" width="40" height="40" viewBox="0 0 42 42" aria-hidden="true"><rect width="42" height="42" rx="11" fill="#143653"/><path d="M13 10h11l5 5v17H13zM23 10v6h6" stroke="white" stroke-width="2" fill="none" stroke-linejoin="round"/><path d="m17 23 3 3 6-6" stroke="#65efc3" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg>
+    <svg class="brand" width="39" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect x="0" y="4" width="28" height="32" rx="8" transform="rotate(-9 16 20)" fill="#a3c6ff"/><rect x="7" y="4" width="31" height="33" rx="8.5" fill="#2659ec"/><path d="m15 21 5 5 10-12" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <h1>학교자율시간 신청서 점검기</h1><span class="year">2027학년도</span>
   </a>
   <div id="modes" role="group" aria-label="업무 모드">
@@ -36,52 +38,48 @@
     <button type="button" data-mode="office" aria-pressed="false">교육지원청용</button>
   </div>
   <div class="tools">
-    <button type="button" data-ys-install aria-label="앱 설치"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5"/></svg>앱 설치</button>
-    <button type="button" data-qr aria-label="QR 코드로 접속"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4m-7 0v-1m7-6v1"/></svg>QR</button>
+    <button type="button" id="quickGuide" aria-label="사용 안내" title="사용 안내" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 0-20 0 10 10 0 0 0 20 0M9 9a3 3 0 1 1 5 2l-2 1.5V14m0 3v.15"/></svg><span>사용 안내</span></button>
+    <button type="button" data-ys-install aria-label="앱 설치" title="앱 설치"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5"/></svg><span>앱 설치</span></button>
+    <button type="button" data-qr aria-label="QR 코드로 접속" title="QR 코드로 접속"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4m-7 0v-1m7-6v1"/></svg><span>QR</span></button>
   </div>
 </header>
 <main>
-  <div id="welcome">
-    <div class="eyebrow">2027학년도 전남 초등학교</div>
-    <h2 id="modeTitle">신청서부터 선택하세요</h2>
-    <p id="modeIntro">학교명과 시수를 확인하고 고칠 곳을 원문과 대조할 수 있습니다.</p>
-  </div>
-  <div id="resumeBar" class="row" hidden>
-    <div><strong id="reviewCount"></strong><div class="hint">아래에서 선택한 파일은 이 목록에 추가됩니다.</div></div>
-    <button type="button" id="resumeReview" class="main">검토 이어가기</button>
-    <button type="button" id="clearReview">모두 비우기</button>
-  </div>
   <div class="row" id="recovery" hidden>
     <span id="recoveryText"></span>
     <button type="button" id="recoveryManage">복원·삭제</button>
   </div>
-  <div class="actionbar">
-    <label id="drop" class="drop" for="file">
-      <input id="file" type="file" accept=".hwp,.hwpx,.xlsx" aria-label="신청서와 추가 자료 파일 선택" multiple>
-      <svg class="art" width="188" height="138" viewBox="0 0 188 138" aria-hidden="true">
-        <ellipse cx="95" cy="124" rx="75" ry="8" fill="#dfece9"/>
-        <path d="M20 40q0-6 6-6h46l11 12h72q6 0 6 6v67H20z" fill="#244e6e"/>
-        <g transform="rotate(-9 84 70)"><rect x="38" y="15" width="79" height="90" rx="6" fill="#f8fcff" stroke="#9db6c7"/><path d="M52 31h43M52 41h50" stroke="#b4ccd9" stroke-width="4"/></g>
-        <g transform="rotate(8 103 48)"><rect x="77" y="7" width="70" height="96" rx="6" fill="white" stroke="#9db6c7"/>
-        <path d="M89 24h31" stroke="#193b54" stroke-width="5"/><path d="M89 37h44M89 46h44M89 55h31" stroke="#b4ccd9" stroke-width="4"/></g>
-        <path d="M18 62h141q6 0 6 6l-5 48q0 7-8 7H28q-7 0-8-7l-8-47q-1-7 6-7" fill="#137f72"/><path d="M30 78h30" stroke="#b7f4d9" stroke-width="5" stroke-linecap="round"/>
-        <circle cx="144" cy="99" r="28" fill="#e2f8ec" stroke="white" stroke-width="4"/><path d="m132 99 8 8 16-17" fill="none" stroke="#087564" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <span class="droptext"><strong><span class="first">한글 신청서 <span class="ext">HWP · HWPX</span></span><span class="later">＋ 파일 추가</span></strong>
-        <span class="filetypes"><span>이곳에 파일을 끌어 놓거나 선택하세요. </span>여러 파일을 함께 선택할 수 있습니다.</span>
-        <b>파일 선택</b></span>
+  <div class="entry">
+    <div id="welcome">
+      <div class="eyebrow">2027학년도 <i></i> 전남 초등학교</div>
+      <h2 id="modeTitle"></h2>
+      <p id="modeIntro"></p>
+      <div id="resumeBar" class="row" hidden>
+        <strong id="reviewCount"></strong>
+        <button type="button" id="clearReview">모두 비우기</button>
+      </div>
+    </div>
+    <label class="folder" for="file" aria-hidden="true">
+      <img src="icons/folder.svg" width="566" height="438" alt="" draggable="false">
     </label>
-    <button id="moreTools" type="button" aria-expanded="false" aria-controls="actions" hidden>저장·취합 도구</button>
-    <div id="actions" hidden>
-      <button id="save" type="button">기록 저장</button>
-      <button id="restore" type="button">기록 불러오기</button>
-      <input id="recordFile" type="file" accept=".json" hidden>
-      <button type="button" id="letters">학교별 문서 출력</button>
-      <button type="button" id="reset">모두 비우기</button>
-      <div class="exports">
-        <button id="meeting" type="button">협의회 종합표</button>
-        <button id="exportActivity" type="button">붙임4 활동 취합</button>
-        <button id="exportCourse" type="button">붙임3 과목 취합</button>
+    <div class="actionbar">
+      <label id="drop" class="drop" for="file">
+        <input id="file" type="file" accept=".hwp,.hwpx,.xlsx" multiple aria-describedby="fileFormats">
+        <strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v5h16v-5M12 16V3m-5 5 5-5 5 5"/></svg><b>신청서 선택</b></strong>
+      </label>
+      <button id="resumeReview" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5m-5 0a9.2 9.2 0 1 1 1 7m8-10v5l3.5 2.2"/></svg>검토 이어가기</button>
+      <p id="fileFormats"><b>HWP · HWPX</b><i></i><span>편성표와 취합표(XLSX)도 함께 선택할 수 있습니다.</span></p>
+      <button id="moreTools" type="button" aria-expanded="false" aria-controls="actions" hidden>저장·취합 도구</button>
+      <div id="actions" hidden>
+        <button id="save" type="button">기록 저장</button>
+        <button id="restore" type="button">기록 불러오기</button>
+        <input id="recordFile" type="file" accept=".json" hidden>
+        <button type="button" id="letters">학교별 문서 출력</button>
+        <button type="button" id="reset">모두 비우기</button>
+        <div class="exports">
+          <button id="meeting" type="button">협의회 종합표</button>
+          <button id="exportActivity" type="button">붙임4 활동 취합</button>
+          <button id="exportCourse" type="button">붙임3 과목 취합</button>
+        </div>
       </div>
     </div>
   </div>
@@ -99,17 +97,12 @@
   </div>
   <div id="notice" role="status" aria-live="polite"></div>
   <div id="intro">
-    <p class="auxHint"><strong>추가 자료가 있다면</strong> 시수 편성표와 엑셀 취합표(XLSX)는 지금 함께 넣거나 점검 중에 추가하세요.</p>
-    <p class="local"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v7q0 6 8 10 8-4 8-10V5zM8 11l3 3 5-5"/></svg>파일은 이 기기에서만 읽습니다. 다시 검토하려면 원본을 보관하고 창을 닫기 전에 기록을 저장하세요.</p>
     <section class="intro" aria-label="점검 순서">
-      <div><span>01</span><h3>신청서 확인</h3><p>학교명, 관할과 운영 학년도를 확인하세요. 미확인 파일은 따로 점검합니다.</p></div>
-      <div><span>02</span><h3>시수 대조</h3><p>참고1·2 편성표나 붙임3·4 취합표를 연결해 학기별 시수를 비교하세요.</p></div>
-      <div><span>03</span><h3>의견서와 취합</h3><p>검토 의견을 정리하고 대상 학교를 확인한 뒤 검토용 엑셀 또는 학교별 공식 양식을 받으세요.</p></div>
+      <div><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6q-2 0-2 2v16q0 2 2 2h12q2 0 2-2V8zm0 0v6h6M8 12h8m-8 4h5"/></svg></span><div><h3>신청서 확인</h3><p>학교명과 학년·학기를 확인합니다.</p></div></div>
+      <div><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M8 16v-5m5 5V5m5 11V8"/></svg></span><div><h3>시수 대조</h3><p>활동별 시수와 학기 합계를 비교합니다.</p></div></div>
+      <div><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6q-2 0-2 2v16q0 2 2 2h12q2 0 2-2V8zm0 0v6h6M8 14l3 3 5-6"/></svg></span><div><h3>의견서 작성</h3><p>수정할 내용을 모아 의견서를 작성합니다.</p></div></div>
     </section>
-    <details class="resume"><summary>저장한 검토 기록을 불러오는 방법</summary>
-      <p>같은 신청서와 대조 자료를 먼저 선택하세요. ‘기록 불러오기’에서 저장한 JSON 파일을 선택한 뒤 원본이 일치하는지 확인하세요. 휴대폰에서는 ‘저장·취합 도구’에 있습니다.</p>
-      <p>이 브라우저에서 암호화 임시 저장을 켜 두었다면 ‘복원·삭제’에서 암호를 입력하세요.</p>
-    </details>
+    <p class="local"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v7q0 6 8 10 8-4 8-10V5zM8.5 11.7l2.6 2.6 4.7-5"/></svg>파일은 이 기기에서만 읽고 외부로 보내지 않습니다.</p>
   </div>
   <div class="reviewStats">
     <div id="metrics" aria-label="검토 현황"></div>
@@ -179,24 +172,24 @@
 </main>
 <footer><div class="runtime"><span id="runtime"></span> <button type="button" id="diagnostic" class="link">진단 정보</button></div>점검 결과는 참고 자료입니다. 최종 판단은 검토자가 합니다.<br>© 2026 엽쌤. All rights reserved. · <a href="https://gmlduqzhd123-lab.github.io/YScode/">엽쌤의 다른 앱 보기 →</a></footer>
 
-<script src="js/reader.js?v=11"></script>
-<script src="js/extract.js?v=11"></script>
-<script src="js/schools.js?v=11"></script>
-<script src="js/policy.js?v=11"></script>
-<script src="js/rules.js?v=11"></script>
-<script src="js/xlsx.js?v=11"></script>
-<script src="js/sheets.js?v=11"></script>
-<script src="js/flow.js?v=11"></script>
-<script src="js/records.js?v=11"></script>
-<script src="js/templates.js?v=11"></script>
-<script src="js/vault.js?v=11"></script>
-<script src="js/letters.js?v=11"></script>
-<script src="js/reports.js?v=11"></script>
-<script src="js/desk.js?v=11"></script>
-<script src="js/review.js?v=11"></script>
-<script src="js/app.js?v=11"></script>
-<script src="ys-install.js?v=11"></script>
-<script src="ys-qr.js?v=11"></script>
+<script src="js/reader.js?v=12"></script>
+<script src="js/extract.js?v=12"></script>
+<script src="js/schools.js?v=12"></script>
+<script src="js/policy.js?v=12"></script>
+<script src="js/rules.js?v=12"></script>
+<script src="js/xlsx.js?v=12"></script>
+<script src="js/sheets.js?v=12"></script>
+<script src="js/flow.js?v=12"></script>
+<script src="js/records.js?v=12"></script>
+<script src="js/templates.js?v=12"></script>
+<script src="js/vault.js?v=12"></script>
+<script src="js/letters.js?v=12"></script>
+<script src="js/reports.js?v=12"></script>
+<script src="js/desk.js?v=12"></script>
+<script src="js/review.js?v=12"></script>
+<script src="js/app.js?v=12"></script>
+<script src="ys-install.js?v=12"></script>
+<script src="ys-qr.js?v=12"></script>
 <script>
 // 파일을 더블클릭해 연 때(file:)에는 등록하지 않는다
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});

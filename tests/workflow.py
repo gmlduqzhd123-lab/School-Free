@@ -210,9 +210,17 @@ def check(page, root):
     record = json.loads(path.read_text())
     assert len(record['files']) == 2
     assert 'blocks' not in record['files'][0]
-    q('#reset').click()
-    load(a, b, sheet)
-    restore(path)
+    # 창을 새로 연 경우에도 원본을 먼저 대조한 뒤에만 검토 기록을 적용한다.
+    page.reload()
+    q('[data-mode=office]').click()
+    q('#resumeReview').press('Enter')
+    expect(modal).to_contain_text('원본 신청서')
+    with page.expect_file_chooser() as originals:
+        modal.get_by_role('button', name='원본 선택').click()
+    originals.value.set_files([a, b, sheet])
+    with page.expect_file_chooser() as saved:
+        modal.get_by_role('button', name='기록 불러오기').click()
+    saved.value.set_files(path)
     expect(modal).to_contain_text('원본 일치 2건')
     modal.locator('.main').click()
     expect(q('#opinion')).to_have_value('의견서 초안')

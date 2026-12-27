@@ -302,6 +302,17 @@
     const field = focusOn(key);
     if (field) field.scrollIntoView({ block: 'nearest' });
   });
+  function welcome() {
+    const [lead, action, intro, detail] = paused
+      ? ['진행 중인 검토를', '이어가세요.', '이 창에 자료와 의견이 남아 있습니다.', '파일을 추가하면 기존 목록에 합쳐집니다.']
+      : document.body.classList.contains('office')
+        ? ['여러 학교의 신청서를', '한 번에 검토하세요.', '학교별 진행 상황을 비교하고', '출력할 신청서를 고르세요.']
+        : ['신청서를 선택해', '점검을 시작하세요.', '학교명과 시수를 확인하고,', '수정할 부분을 원문과 대조하세요.'];
+    $('#modeTitle').replaceChildren(lead, el('br'), el('em', {}, action));
+    $('#modeIntro').replaceChildren(intro + ' ', el('span', {}, detail));
+    $('#resumeReview').setAttribute('aria-haspopup', paused ? 'false' : 'dialog');
+    if (paused) $('#reviewCount').textContent = `검토 중인 신청서 ${docs.length}건 · 대조 자료 ${sheets.length}개`;
+  }
   // 첫 화면으로 오갈 때는 검토 중인 입력칸과 목록을 다시 만들지 않는다.
   function syncScreen() {
     const loaded = docs.length > 0 || sheets.length > 0;
@@ -309,17 +320,10 @@
     const started = loaded && !paused;
     showState();
     $('#intro').hidden = $('#welcome').hidden = started;
-    if (!started) {
-      const office=document.body.classList.contains('office');
-      $('#modeTitle').textContent=paused?'검토를 이어가세요':office?'여러 학교의 신청서를 함께 선택하세요':'신청서부터 선택하세요';
-      $('#modeIntro').textContent=paused?'이 창에 열어 둔 자료와 작성한 의견이 남아 있습니다.':
-        office?'학교별 진행 상황을 비교하고 출력할 신청서를 선택할 수 있습니다.':'학교명과 시수를 확인하고 고칠 곳을 원문과 대조할 수 있습니다.';
-    }
+    if (!started) welcome();
     $('#status').hidden = paused && !$('#status .bad');
     $('#resumeBar').hidden = !paused;
-    $('.resume').hidden = paused;
-    if (paused) $('#reviewCount').textContent = `검토 중인 신청서 ${docs.length}건 · 대조 자료 ${sheets.length}개`;
-    $('#drop b').textContent = paused ? '파일 추가' : '파일 선택';
+    $('#drop b').textContent = loaded ? '파일 추가' : '신청서 선택';
     document.body.classList.toggle('has', started);
     $('#actions').hidden = $('#moreTools').hidden = !started;
     $('#metrics').hidden = $('.panels').hidden = !started;
@@ -869,7 +873,7 @@
     const b = e.currentTarget;
     b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true'));
   };
-  const vault=createVault({el,docs,sheets,reports,notify,version:'2027학년도 v11',snapshot:()=>Records.snapshot(docs,sheets,school),restore:restoreRecord,
+  const vault=createVault({el,docs,sheets,reports,notify,version:'2027학년도 v12',snapshot:()=>Records.snapshot(docs,sheets,school),restore:restoreRecord,
     onDownload(current) {
       if (current) dirty=false;
       savedAt=new Date().toLocaleTimeString('ko-KR');
@@ -931,6 +935,36 @@
     } catch (error) { reports.close(); say({ bad: error.message || '검토 기록을 읽지 못했습니다. 원본 파일을 확인하세요.' }); }
   }
   $('#print').addEventListener('click', () => { if (confirmOpinion()) window.print(); });
+  $('#quickGuide').onclick = () => reports.show('사용 안내',
+    el('ol', { className:'startGuide' },
+      el('li', {}, el('strong', {}, '업무 선택'), el('p', {}, '한 학교의 신청서를 검토할 때는 학교용을, 여러 학교의 진행 상황과 출력 대상을 비교할 때는 교육지원청용을 선택하세요.')),
+      el('li', {}, el('strong', {}, '신청서와 자료 선택'), el('p', {}, '한글 신청서(HWP·HWPX)를 선택하거나 화면에 끌어 놓으세요. 여러 파일을 한 번에 넣을 수 있습니다. 시수 편성표와 취합표(XLSX)는 나중에 추가해도 됩니다.')),
+      el('li', {}, el('strong', {}, '원문 대조'), el('p', {}, '파일별로 학교명과 관할, 운영 학년도, 학년·학기를 확인하세요. 학교가 확인되지 않은 신청서는 따로 점검합니다. 시수와 수정할 내용을 원문에서 확인하세요.')),
+      el('li', {}, el('strong', {}, '검토 기록 저장'), el('p', {}, '창을 닫거나 새로고침하기 전에 ‘기록 저장’을 누르세요. 원본 파일도 함께 보관해야 다음에 검토를 이어갈 수 있습니다. 휴대폰에서는 ‘저장·취합 도구’를 여세요.'))),
+    el('p', { className:'hint' }, '파일은 이 기기에서만 읽습니다. 검토 결과는 참고 자료이며 최종 판단은 검토자가 합니다.'));
+
+  // 새 창에선 원본을 먼저 읽고 기존 대조·복원 절차를 그대로 사용한다.
+  function resumeFromFiles() {
+    const originals = el('input', { type:'file', accept:$('#file').accept, multiple:true, hidden:true });
+    originals.onchange = async () => {
+      if (!originals.files.length || busy) return;
+      reports.close();
+      await addFiles(originals.files);
+      if (!docs.length || paused || $('#modal').open || $('#status .bad')) return;
+      reports.show('검토 기록 선택',
+        el('p', {}, '신청서 ' + docs.length + '건을 읽었습니다. 저장한 기록을 선택하고 원본이 일치하는지 확인하세요.'),
+        el('div', { className:'modalActions' },
+          !$('#recovery').hidden && button('이 기기의 임시 기록', () => $('#recoveryManage').click()),
+          button('기록 불러오기', () => { reports.close(); $('#restore').click(); }, 'main')));
+    };
+    reports.show('검토 이어가기',
+      el('h3', {}, '먼저 원본 신청서를 선택하세요.'),
+      el('p', {}, '지난번에 검토한 한글 신청서와 대조 자료를 함께 선택한 다음, ‘기록 불러오기’에서 저장한 JSON 파일을 여세요.'),
+      el('p', { className:'hint' }, '암호화 임시 저장을 사용했다면 원본을 연 뒤 같은 기기와 브라우저에서 ‘복원·삭제’를 눌러 임시 기록을 복원할 수 있습니다.'),
+      originals, el('div', { className:'modalActions' },
+        history.length > 0 && button('최근 작업', () => $('#history').click()),
+        button('원본 선택', () => originals.click(), 'main')));
+  }
   $('#home').addEventListener('click', (e) => {
     e.preventDefault();
     if (busy) return notify('파일을 다 읽은 뒤에 첫 화면으로 이동할 수 있습니다.');
@@ -944,6 +978,8 @@
     notify(alreadyHome ? '현재 첫 화면입니다.' : '');
   });
   $('#resumeReview').addEventListener('click', () => {
+    if (busy) return notify('파일을 다 읽은 뒤에 검토를 이어갈 수 있습니다.');
+    if (!paused) return resumeFromFiles();
     paused = false;
     syncScreen();
     notify('');
@@ -1012,4 +1048,5 @@
   window.addEventListener('drop', (e) => { e.preventDefault(); depth = 0; drop.classList.remove('over'); addFiles(e.dataTransfer.files); });
   function scheduleBackup() { vault.schedule(); }
   window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = true; } });
+  syncScreen();
 })();

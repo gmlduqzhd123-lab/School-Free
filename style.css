@@ -1,3 +1,9 @@
+@font-face {
+  font-family:Pretendard;
+  src:url("fonts/PretendardVariable.woff2") format("woff2");
+  font-weight:100 900;
+  font-display:swap;
+}
 :root {
   --ink:#142f47; --soft:#52697d; --line:#d7e1e9; --bg:#f3f6f9; --card:#fff;
   --navy:#143653; --main:#086e62; --pale:#e6f5ef;
@@ -7,7 +13,7 @@
   --gutter:clamp(16px, 3vw, 52px); --shadow:0 2px 4px #15365205;
 }
 * { box-sizing:border-box }
-[hidden],.later,.narrow,#mobilebar,#printReport,.paper { display:none!important }
+[hidden],.narrow,#mobilebar,#printReport,.paper { display:none!important }
 body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.58 "Pretendard","Noto Sans KR","Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",sans-serif; word-break:keep-all; overflow-wrap:anywhere; letter-spacing:-.018em }
 h1,h2,h3,p { margin:0 }
 h1,h2,h3 { line-height:1.4; letter-spacing:-.035em }
@@ -17,8 +23,8 @@ button,select,summary,input[type=checkbox] { cursor:pointer }
 button { min-height:38px; padding:6px 13px; border-radius:8px; border:1px solid #c8d5dd; background:white; font-size:.91rem; font-weight:600; white-space:nowrap }
 button:hover:not(:disabled) { border-color:var(--main); color:var(--main); background:#f0f8f6 }
 button:disabled { cursor:default; color:#707f8c; border-color:var(--line); background:#f3f5f7 }
-button.main,button.main:hover:not(:disabled),.drop b { background:var(--main); color:white; border-color:transparent }
-button.main:hover:not(:disabled),.drop:hover b { background:#05584e }
+button.main,button.main:hover:not(:disabled) { background:var(--main); color:white; border-color:transparent }
+button.main:hover:not(:disabled) { background:#05584e }
 button.link { border:none; padding:2px; color:var(--main); font-size:.88rem; min-height:30px; white-space:normal }
 button.subtle { color:var(--soft); font-weight:400 }
 :focus-visible { outline:3px solid #59a2d4; outline-offset:3px }
@@ -35,45 +41,26 @@ a { color:var(--main) }
 .title { margin-right:auto; color:inherit; text-decoration:none; border-radius:9px; touch-action:manipulation }
 .title:hover h1,.title:focus-visible h1 { text-decoration:underline; text-underline-offset:4px }
 .year { border-radius:6px; background:#eaf1f6; color:#325975; font-size:.8rem; font-weight:700; padding:4px 8px; white-space:nowrap }
-.tools svg,.local svg { width:19px; height:19px; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; fill:none; flex:none }
+.tools svg,.local svg,.entry svg,.intro svg { width:19px; height:19px; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; fill:none; flex:none }
 .tools button,.local { display:flex; align-items:center; justify-content:center; gap:7px }
 .tools button { background:transparent; border-color:transparent; padding:6px; font-weight:500 }
 #modes { display:flex; border-radius:10px; padding:4px; background:#eaf0f4; gap:3px }
 #modes button { border:0; color:var(--soft); background:transparent; min-height:35px; padding:6px 17px }
 #modes button[aria-pressed=true] { color:var(--navy); background:white; box-shadow:0 1px 5px #1339531c }
 main { margin:0 auto; max-width:1740px; padding:16px var(--gutter) 28px }
-body:not(.has) main { max-width:1080px }
 footer { text-align:center; padding:12px var(--gutter) 28px; font-size:.82rem }
-#welcome { margin:clamp(24px,6vh,76px) auto 34px; text-align:center }
-.eyebrow { color:var(--main); font-weight:700; letter-spacing:.04em; font-size:.92rem }
-#welcome h2 { font-size:clamp(1.75rem,3.2vw,2.6rem); margin:7px 0 10px; letter-spacing:-.055em }
-#welcome p { color:var(--soft); font-size:1.08rem }
-#resumeBar { margin-bottom:16px; padding:16px 20px; background:var(--pale); border:1px solid #abd8cb; border-radius:12px }
-#resumeBar>div { margin-right:auto }
-#resumeBar .hint { margin-top:3px }
-.drop { cursor:pointer; position:relative; display:flex; justify-content:center; align-items:center; gap:clamp(32px,5vw,80px); flex:1; background:white; border-radius:18px; border:2px dashed #8cb5b1; padding:clamp(38px,7vh,80px) 30px; box-shadow:0 6px 26px #15365204; color:var(--ink) }
+footer a { white-space:nowrap }
+.drop { cursor:pointer; position:relative; display:flex; justify-content:center; align-items:center; background:white }
 .drop input { position:absolute; opacity:0; pointer-events:none; width:1px; height:1px; left:50% }
-.drop:hover,.drop.over,.drop:focus-within { background:#f1fbf8; border-color:var(--main) }
-.drop:focus-within { outline:3px solid #85bdcb; outline-offset:2px }
-.droptext { display:grid; justify-items:start; gap:8px }
-.drop strong { font-size:1.42rem; letter-spacing:-.04em }
-.drop b { padding:10px 25px; border-radius:8px; font-size:1rem; margin-top:12px }
-.filetypes,.local,.intro p,.resume { font-size:.94rem; color:var(--soft) }
-.local { margin:20px auto 0; font-size:.9rem }
-.local svg { color:var(--main) }
-.intro { display:grid; grid-template-columns:repeat(3,1fr); gap:40px; margin:42px 0 22px }
-.intro>div { border-top:1px solid #cbd9e0; padding:18px 0 }
-.intro span { float:left; color:var(--main); font-weight:700; margin-right:11px }
-.intro p { margin-top:9px }
-.resume { text-align:center; font-size:.88rem }
-.has .drop { flex:none; border:1px solid #c3d2de; border-radius:8px; padding:6px 14px; box-shadow:none; min-height:39px; color:var(--main) }
-.has .drop .art,.has .drop .first,.has .drop b,.has .drop .filetypes { display:none }
-.has .drop .droptext { display:block }
-.has .drop .later { display:inline!important; font-size:.93rem; letter-spacing:-.02em }
+.drop strong { display:inline-flex; align-items:center; gap:8px; font:inherit }
+.drop b { font-weight:inherit }
+.drop:focus-within { outline:3px solid #1676bc; outline-offset:3px }
+.has .drop { flex:none; border:1px solid #c3d2de; border-radius:8px; padding:6px 14px; min-height:39px; color:var(--main); font-size:.93rem; font-weight:700 }
+.has .drop:hover,.has .drop.over { background:#f1fbf8; border-color:var(--main) }
+.has .drop svg { width:17px; height:17px }
 .has .top { background:var(--navy); color:#fff; padding-block:10px }
 .has .year { background:#ffffff1c; color:#daf5ef }
 .has .brand { background:#ffffff13; border-radius:9px }
-.has .brand rect { fill:#24516e }
 .has #modes { background:#0c2842 }
 .has #modes button { color:#cbdbe6 }
 .has #modes button[aria-pressed=true] { color:#16374e }
@@ -271,10 +258,6 @@ dialog p { margin:6px 0 }
   .reviewState { display:flex; align-items:center; gap:6px }
   .checks { grid-template-columns:1fr }
   .gradeRow { grid-template-columns:65px repeat(2,minmax(0,1fr)); gap:10px }
-  .filetypes { white-space:normal }
-  .drop { gap:20px }
-  .drop strong { font-size:1.17rem }
-  .intro { gap:22px }
 }
 @media screen and (max-width:760px) {
   :root { --gutter:13px }
@@ -288,22 +271,7 @@ dialog p { margin:6px 0 }
   #modes { order:3; width:100%; padding:3px }
   #modes button { flex:1; min-height:36px }
   button { min-height:41px }
-  #welcome { margin:26px auto 20px }
-  #welcome h2 { font-size:1.52rem }
-  #welcome p { font-size:.96rem }
-  #resumeBar { padding:14px; justify-content:center; text-align:center }
-  #resumeBar>div { flex-basis:100% }
   #notice:not(:empty) { bottom:calc(78px + env(safe-area-inset-bottom)); padding:10px 14px; font-size:.88rem }
-  .eyebrow { font-size:.82rem }
-  body:not(.has) .drop { padding:26px 12px; gap:13px; flex-direction:column; text-align:center }
-  .drop .art { width:134px; height:98px }
-  .droptext { justify-items:center }
-  .drop strong { font-size:1.06rem }
-  .filetypes { font-size:.86rem }
-  .local,.resume { font-size:.83rem }
-  .intro { grid-template-columns:1fr; margin-top:24px; gap:0 }
-  .intro>div { padding:13px 0 }
-  .intro p { font-size:.9rem; margin-top:4px }
   .actionbar,#actions { display:contents }
   .has main { display:flex; flex-direction:column; padding-bottom:82px }
   .has .drop { align-self:stretch; width:100%; min-height:40px; padding:5px; border:1px dashed var(--main); margin-bottom:6px }
@@ -766,38 +734,12 @@ button.issueLine { display:flex; gap:9px; width:100%; padding:12px 9px; border:1
 
 
 /* 파일 선택과 공통 조작 */
-.ext { font-size:.74em; white-space:nowrap; color:var(--main); margin-inline-start:6px }
-.auxHint { padding:15px 20px; margin-top:16px; font-size:.94rem; background:#e3f3ef; color:#284e57; border-radius:11px; text-align:center }
-.auxHint strong { color:#075f53; margin-right:10px }
-.resume { margin:14px auto; color:var(--soft); max-width:700px }
-.resume summary { padding:10px; font-weight:600; color:var(--main) }
-.resume p { text-align:left; margin:7px 0 }
-body:not(.has) .drop { padding-block:clamp(28px,5vh,56px) }
-body:not(.has) .drop b { display:inline-flex; align-items:center; justify-content:center; padding:10px 31px; min-height:48px }
-.filetypes>span { display:block }
 #side textarea { font-size:1rem }
 #reviewMain .head h2 { font-size:1.4rem }
 :focus-visible { outline:3px solid #1676bc; outline-offset:2px }
 .has .top :focus-visible { outline-color:#8fe8d7 }
 :where(.issueLine,.file,.metric):focus-visible { outline-offset:-3px }
-@media screen and (min-width:761px) {
-  body:not(.has) #welcome { margin-block:clamp(22px,4.5vh,56px) 28px }
-  .intro { margin-block:30px 12px }
-}
 @media screen and (max-width:760px) {
-  body:not(.has) .drop { padding:22px 16px 16px; gap:8px }
-  .drop .art { width:110px; height:auto }
-  body:not(.has) .droptext { width:min(100%,370px) }
-  body:not(.has) .drop b { width:100%; margin:7px 0 2px }
-  .filetypes { order:2 }
-  .filetypes>span { display:none }
-  .auxHint { text-align:left; font-size:.92rem; padding:13px 16px }
-  .auxHint strong { display:block; margin-bottom:2px }
-  .local { margin-top:16px; align-items:flex-start; font-size:.9rem }
-  body:not(.has) .local svg { margin-top:2px }
-  #welcome { margin:22px auto 18px }
-  #welcome h2 { font-size:1.48rem }
-  #welcome p { font-size:1rem }
   .has .actionbar .drop,#moreTools:not([hidden]),.has #actions button,.tools button,#modes button,
   #rail :is(button,select,input[type=search]),#side .ohead button,#side button,.panel>summary,.panel button,
   #detail .links button,#detail .guide button,#detail select,#detail .humanCheck,#modal button,
@@ -808,7 +750,6 @@ body:not(.has) .drop b { display:inline-flex; align-items:center; justify-conten
   #reviewMain .reviewFlags .tag { min-width:44px; min-height:44px }
   .spotNav .link { min-width:44px }
   .sessionLine button.link { min-height:40px }
-  .intro { margin:20px 0 8px }
   #rail #metrics .metric { gap:4px; min-height:44px }
 }
 @media screen and (max-width:360px) {

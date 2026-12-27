@@ -21,7 +21,7 @@ class CachedFiles(SimpleHTTPRequestHandler):
 
 def check(browser, root):
     src = Path(__file__).resolve().parents[1]
-    for name in ('js', 'icons'):
+    for name in ('js', 'icons', 'fonts'):
         shutil.copytree(src / name, root / name)
     for pattern in ('*.html', '*.css', '*.js', '*.webmanifest', '*.svg'):
         for item in src.glob(pattern):

@@ -133,7 +133,13 @@
     const prefix = nos(a.school).replace(/초등학교$/,'초') + '-';
     return title === other || other === prefix + title;
   };
-  const matches = (a, b) => Policy.schoolKey(a) && Policy.schoolKey(a) === Policy.schoolKey(b) && a.grade === b.grade && a.sem === b.sem && sameTitle(a,b);
+  // 취합표에는 직접 확인 표시가 없다. 확인된 신청서와의 대조 후보만 찾고 학교 묶음에는 사용하지 않는다.
+  const matches = (a,b) => !!Policy.schoolKey(a) && Policy.schoolKey(a) === Policy.proof(b) &&
+    a.year === STD.year && !!a.grade && a.grade===b.grade && !!a.sem && a.sem===b.sem && Policy.hasName(a.name) && sameTitle(a,b);
+  function rowProof(sheet,info,row) {
+    if (Policy.districts(info.school).length) return '';
+    return JSON.stringify([sheet.hash,sheet.name,row.row,Policy.schoolKey(info),info.grade,info.sem,info.kind,info.name]);
+  }
   const counterpart = (sheet, info) => sheet.rows.filter((r) => matches(info, r) && (info.kind !== 'activity') === sheet.course);
   const byTerm = (s, x) => s.terms.find((t) => t.grade === x.grade && t.sem === x.sem && t.year === x.year);
   function distribute(parts) {
@@ -150,8 +156,11 @@
     }
     if (s.type === 'summary') {
       const found = counterpart(s, info);
+      const proof = found.length===1 && rowProof(s,info,found[0]);
       if (found.length !== 1) add('hold', 'summaryRow', '일치하는 취합표 행이 ' + found.length + '개입니다', '교육지원청·학교·학년도·학년·학기·구분·이름이 모두 일치하는 행 한 개가 필요합니다.');
-      else {
+      else if (proof && proof !== over.summaryProof) {
+        add('hold','summaryConfirm','명단 외 학교의 취합표 '+found[0].row+'행을 확인하세요','자료 대조 및 취합 정보에서 원본 행을 확인한 뒤 연결하세요.');
+      } else {
         const r = found[0], title = `${r.row}행 확보 시수 ${r.hours}시간 / 신청서 ${info.hours}시간`;
         const reasons = [...r.issues];
         const parts = parseParts(over.parts);
@@ -197,7 +206,7 @@
     return list.map((p) => p.join(' ')).join(', ');
   }
   function stepsFor(d) {
-    const list = Policy.requirements(d.res.info.kind,d.over.book);
+    const list = Policy.stages(d.res.info.kind,d.over.book).before;
     if (d.items.some(i=>i.id==='xsum' && i.level==='pass' && i.count===3)) list.push('학기당 3개 편성의 NEIS 입력 가능 여부 담당 부서 확인');
     return list;
   }
@@ -214,6 +223,11 @@
       if (diff<0) parts.push([row.kind==='cSum'?'창체':row.subject,-diff]);
     }
     return parts.reduce((sum,p)=>sum+p[1],0)===info.hours ? parts : null;
+  }
+  function checks(d) {
+    const items=d.items.filter(i=>i.level==='human');
+    const left=items.filter(i=>!d.over.checked?.includes(i.id));
+    return {total:items.length,left,done:items.length-left.length};
   }
   function pending(d) {
     const tasks = stepsFor(d).filter(t=>!d.over.confirmed?.includes(t));
@@ -246,12 +260,13 @@
     if (!total || total !== x.hours) why.push('확보 시수 누락 또는 불일치');
     const issues = d.items.filter((i) => ['hold', 'fix', 'unread', 'check'].includes(i.level)).map((i) => i.title);
     const steps = pending(d);
+    const later = Policy.stages(x.kind,d.over.book).after.filter(t=>!d.over.confirmed?.includes(t));
     const reasons = [...why];
     if (issues.length) reasons.push('자동 지적 ' + issues.length + '건');
     if (steps.length) reasons.push('미확인 절차 ' + steps.length + '건');
     if (d.over.review !== '검토 완료') reasons.push('검토 미완료');
     if (!reasons.length && d.termSummary?.incomplete) reasons.push('같은 학기 다른 신청서 제출 준비 미완료');
-    return {parts,total,why,issues,steps,reasons,ready: !why.length, submit: !reasons.length };
+    return {parts,total,why,issues,steps,later,reasons,ready: !why.length, submit: !reasons.length };
   }
   function scopeNote(d,list) {
     const t=d.termSummary, x=d.res.info;
@@ -267,16 +282,15 @@
     const head = ['연번', '청명', '구분', '학교명', term + '명', '적용 학년 학기',
       ...Array.from({ length: 10 }, (_, i) => ['교과/창체 ' + (i + 1), '시수' + (i + 1)]).flat(), '시수계', '교과용도서 활용 방안', '비고'];
     const rows = [[STD.year + '학년도 학교자율시간 ' + title + '(학교용)'], [], head];
-    const review = [['파일', '청명', '학교명', '이름', '운영 학년도', '학년', '학기', '운영 시수', '상태', '확인할 내용', '신청 구분', '검토 상태', '미확인 절차·서류', '확보 시수 입력값', '담당자', '검토일', '차수', '제출 준비', '검토 이력', '학기별 취합 범위']];
+    const review = [['파일', '청명', '학교명', '이름', '운영 학년도', '학년', '학기', '운영 시수', '상태', '확인할 내용', '신청 구분', '검토 상태', '제출 전 미확인 절차·서류', '확보 시수 입력값', '담당자', '검토일', '차수', '제출 준비', '검토 이력', '학기별 취합 범위', '제출·후속 미기록', '직접 확인 남은 항목']];
     for (const d of docs) {
       const x = d.res.info;
       if ((x.kind !== 'activity') !== course) continue;
-      const { parts, total, why, issues } = readiness(d);
+      const { parts, total, why, issues, steps, submit, reasons, later } = readiness(d);
       const status = why.length ? '취합 제외' : issues.length ? '검토 필요' : '직접 확인';
-      const tasks = pending(d);
       review.push([d.file, x.district, x.school, x.name, x.year, x.grade, x.sem, x.hours, status, [...why, ...issues].join(' / ').slice(0, 32000),
-        Policy.kinds[x.kind], d.over.review || '검토 중', tasks.join(' / '), d.over.parts, d.over.reviewer, d.over.reviewDate, d.over.round,
-        readiness(d).submit ? '완료' : readiness(d).reasons.join(' / '), (d.over.logs || []).join('\n').slice(-32000), scopeNote(d,docs)]);
+        Policy.kinds[x.kind], d.over.review || '검토 중', steps.join(' / '), d.over.parts, d.over.reviewer, d.over.reviewDate, d.over.round,
+        submit ? '완료' : reasons.join(' / '), (d.over.logs || []).join('\n').slice(-32000), scopeNote(d,docs), later.join(' / '), checks(d).left.map(i=>i.title).join(' / ')]);
       if (why.length) continue;
       const row = [rows.length - 2, x.district, x.establishment, x.school, x.name, x.grade + '학년 ' + x.sem + '학기', ...parts.flat()];
       row[26] = total; row[27] = d.over.materialUse; row[28] = issues.length ? status : '';
@@ -292,8 +306,8 @@
     return { count: rows.length - 3, skipped: review.length - 1 - (rows.length - 3), sheets: [
       { name: '학교용', rows, header: 3, widths },
       { name: '교육지원청용', rows: office, header: course ? 3 : 6, widths },
-      { name: '검토 내역', rows: review, header: 1, widths: [35, 12, 25, 32, 16, 9, 9, 12, 15, 88, 22, 14, 62, 38, 18, 16, 10, 45, 78, 55] },
+      { name: '검토 내역', rows: review, header: 1, widths: [35, 12, 25, 32, 16, 9, 9, 12, 15, 88, 22, 14, 62, 38, 18, 16, 10, 45, 78, 55, 62, 55] },
     ] };
   }
-  return { reductions, scopeNote, distribute, critical, tasks:stepsFor, pending, load, plan, summary, compare, counterpart, byTerm, parseParts, suggestedParts, readiness, report };
+  return { checks, reductions, scopeNote, distribute, critical, tasks:stepsFor, pending, load, plan, summary, compare, counterpart, rowProof, byTerm, parseParts, suggestedParts, readiness, report };
 });

@@ -81,7 +81,7 @@ function createVault({el,docs,sheets,reports,snapshot,restore,notify,onDownload,
       if (session && session.expires<=Date.now()) { stop(); message='임시 저장 기한 만료'; }
       refresh();
     },Math.min(7*day,Math.max(100,entry.expires-Date.now()+30)));
-    $('#vault').textContent=message || (session?'임시 저장 켜짐':entry?'임시 기록 관리':'임시 저장 설정');
+    $('#vault').textContent=message || (session?'임시 저장 켜짐':entry?'임시 저장 꺼짐 · 관리':'임시 저장 설정');
     $('#recovery').hidden=!entry || !!session;
     $('#recoveryText').textContent=entry?'암호화된 임시 기록이 있습니다. 원본을 먼저 여세요. '+stamp(entry.time)+' 저장 · '+stamp(entry.expires)+' 만료':'';
   }
@@ -111,12 +111,39 @@ function createVault({el,docs,sheets,reports,snapshot,restore,notify,onDownload,
       notify('기기 저장 공간과 권한을 확인하세요. 검토 기록을 내려받아 보관하세요.');
     }
     refresh();
+    return session===s;
+  }
+  // 목록 비우기는 암호화 기록을 지우지 않는다. 새 목록이 이전 기록을 덮지 않도록 자동 저장은 끈다.
+  function pause() {
+    stop();
+    message='';
+    refresh();
+  }
+  function beforeClear(clear) {
+    if (!session) return clear();
+    const submit=button('목록만 비우기',async()=>{
+      submit.disabled=true;
+      const saved=await schedule(true);
+      if (!submit.isConnected || !$('#modal').open) return;
+      if (!saved) {
+        reports.close();
+        notify('최신 임시 저장을 확인하지 못해 목록을 유지했습니다. 검토 기록을 파일로 저장하세요.');
+        return;
+      }
+      reports.close();
+      pause();
+      clear();
+    },'main');
+    reports.show('검토 목록 비우기',
+      el('p',{},'이 브라우저에 암호화된 임시 기록을 남기고 자동 저장을 끕니다.'),
+      hint('되돌리기로 목록을 복구한 뒤에는 임시 저장을 다시 켜세요. 임시 기록을 삭제하려면 ‘복원·삭제’에서 별도로 지우세요.'),
+      el('div',{className:'modalActions'},button('취소',reports.close),submit));
   }
   function schedule(immediate=false) {
     revision++;
     clearTimeout(timer);
     if (!session) return;
-    if (!docs.length) { erase(); return; }
+    if (!docs.length) { pause(); return; }
     const id=revision;
     $('#vault').textContent='임시 저장 중…';
     if (immediate) return write(id);
@@ -196,8 +223,8 @@ function createVault({el,docs,sheets,reports,snapshot,restore,notify,onDownload,
       finally {save.disabled=false;}
     },'main');
     reports.show('이 기기에 검토 기록 저장',
-      el('p',{},'필터와 관계없이 신청서 '+docs.length+'건 전체의 파일명, 보정값, 메모, 검토 이력, 의견서와 확인 기록을 JSON 파일로 저장합니다.'),
-      hint('원본 파일은 별도로 보관하세요. 같은 원본을 먼저 연 뒤 기록을 불러오세요.'),
+      el('p',{},'필터와 관계없이 신청서 '+docs.length+'건 전체의 파일명, 보정값, 내부 메모, 전달 문구, 검토 이력, 의견서와 확인 기록을 JSON 파일로 저장합니다.'),
+      hint('직전 수정본의 비교 요약과 항목별 메모도 포함됩니다. 원본 본문과 최근 작업의 되돌리기 목록은 저장되지 않습니다. 같은 최신 원본을 먼저 연 뒤 기록을 불러오세요.'),
       el('label',{className:'row'},check,'암호화하여 저장'),p.box,
       hint('선택하지 않으면 학교명과 의견 등을 누구나 읽을 수 있습니다. 암호를 잊으면 복구할 수 없습니다.'),
       warning,el('div',{className:'modalActions'},button('취소',reports.close),save));
@@ -227,5 +254,5 @@ function createVault({el,docs,sheets,reports,snapshot,restore,notify,onDownload,
   navigator.serviceWorker?.addEventListener('controllerchange',runtime);
   window.addEventListener('pageshow',refresh);
   refresh();runtime();
-  return {save,unlock,schedule,reset:()=>{if (session) erase();}};
+  return {save,unlock,schedule,beforeClear};
 }

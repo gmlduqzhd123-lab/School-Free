@@ -18,12 +18,13 @@
     if (has(d, 'fix')) return ['수정 필요', 'fix'];
     if (has(d, 'unread')) return ['읽지 못함', 'unread'];
     if (has(d, 'check')) return ['확인 필요', 'check'];
-    return ['직접 확인', 'human'];
+    const human=Sheets.checks(d);
+    return [human.total && !human.left.length ? '직접 확인 완료' : '직접 확인', 'human'];
   }
   const tests = {
     '학교 확인 필요': needsSchool, '판정 보류': blocked, '수정 필요': (d) => has(d, 'fix'),
     '확인 필요': (d) => has(d, 'check'), '읽지 못함': (d) => has(d, 'unread'),
-    '직접 확인': (d) => state(d)[1] === 'human',
+    '직접 확인': (d) => state(d)[1] === 'human', '직접 확인 남음': d=>Sheets.checks(d).left.length>0,
     '제출 준비 완료': (d) => Sheets.readiness(d).submit, '취합 가능': (d) => Sheets.readiness(d).ready, '취합 제외': (d) => !Sheets.readiness(d).ready,
     ...Object.fromEntries(['검토 중', '자료 보완 요청', '재검토', '검토 완료'].map((s) => [s, (d) => progress(d) === s])),
   };
@@ -38,7 +39,7 @@
     });
   }
   function scope(all, shown, selected, range, course) {
-    const source = range === 'all' ? all : range === 'selected' ? shown.filter((d) => selected.has(d.id)) : shown;
+    const source = range === 'all' ? all : range === 'selected' ? all.filter((d) => selected.has(d.id)) : shown;
     return source.filter((d) => course == null || (d.res.info.kind !== 'activity') === course);
   }
   function groups(list) {

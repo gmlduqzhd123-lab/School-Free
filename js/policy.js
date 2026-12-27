@@ -98,12 +98,25 @@
 
   const bookCommon = ['교육감의 과목 신설 승인 확인', '학교인정도서추천위원회 심의 및 회의록 1부(자격을 갖춘 위원 3명 이상)', '학교운영위원회 심의 결과 사본 1부', '인정 신청서 1부', '심의본 6부', '해당 교과 교육과정 1부', '사용 필요성·사유 1부', '사용 계획서 1부', '자체검증결과서 1부와 검토 확인서', '인정수수료 입금 내역서 1부', '교육지원청 경유 및 학기 시작 3개월 전 신청 여부', '신청 기한 담당 부서 확인(붙임2의 9월·11월 안내 차이)'];
   const bookNew = ['집필진 이력서 1부', '집필진 대표 선임장 1부', '출판 약정서와 저작권 준수 서약서', '인정 취소 수용 확인서 1부', '예정가격 산출 내역서 1부 및 증빙', '집필진 자체 평가서 1부', '출판사 등록 증명서 1부', '인정도서 개발 계획서 1부와 과목명·도서명 일치'];
-  function requirements(kind, book) {
-    const docs = kind === 'activity' ? ['교육공동체 의견 수렴', '활동 계획서·세부 지도계획안·편성표·체크리스트 준비', '교육지원청 컨설팅', '학교교육과정위원회 자문', '교수·학습자료 준비와 학교운영위원회 심의', '학교장 승인', '붙임4 활동 개설 결과 제출'] :
-      kind === 'new' ? ['교육공동체 의견 수렴', '전국 과목명 중복 여부 확인(에듀넷)', '새로운 성취기준 개발', '학교운영위원회 심의', '교육지원청 검토', '교육감 승인', '서식3·4·7 및 붙임3 준비'] :
-        ['교육공동체 의견 수렴', '기승인 과목 및 NEIS 편제 가능 여부 확인', '원 교육과정·교재의 적합성 확인', '교육지원청 컨설팅', '학교교육과정위원회 자문', '학교운영위원회 심의와 학교장 승인', '서식4·5·7 및 붙임3 준비'];
-    if (kind !== 'new' || !['develop', 'market'].includes(book)) return docs;
-    return [...docs, ...bookCommon, ...(book === 'develop' ? bookNew : [])];
+  // 학교가 먼저 확인하는 조건과 제출 뒤 기록할 단계는 분리한다.
+  function stages(kind, book) {
+    if (kind === 'activity') return {
+      before:['교육공동체 의견 수렴', '활동 계획서·세부 지도계획안·편성표·체크리스트 준비', '교육지원청 컨설팅', '학교교육과정위원회 자문', '교수·학습자료 준비와 학교운영위원회 심의', '학교장 승인'],
+      after:['붙임4 활동 개설 결과 제출']
+    };
+    if (kind === 'new') return {
+      before:['교육공동체 의견 수렴', '전국 과목명 중복 여부 확인(에듀넷)', '새로운 성취기준 개발', '학교운영위원회 심의', '서식3·4·7 준비'],
+      after:['붙임3 과목 신설 승인 신청 제출', '교육지원청 검토', '교육감 승인',
+        ...(['develop','market'].includes(book) ? bookCommon : []), ...(book === 'develop' ? bookNew : [])]
+    };
+    return {
+      before:['교육공동체 의견 수렴', '기승인 과목 및 NEIS 편제 가능 여부 확인', '원 교육과정·교재의 적합성 확인', '교육지원청 컨설팅', '학교교육과정위원회 자문', '학교운영위원회 심의와 학교장 승인', '서식4·5·7 준비'],
+      after:['붙임3 과목 사용 결과 제출']
+    };
   }
-  return { kinds, districts, nameKey, proof, repeated, hasSchool, hasName, identify, schoolKey, holds, cross, requirements };
+  function requirements(kind, book) {
+    const {before, after} = stages(kind,book);
+    return [...before,...after];
+  }
+  return { kinds, districts, nameKey, proof, repeated, hasSchool, hasName, identify, schoolKey, holds, cross, stages, requirements };
 });

@@ -79,9 +79,9 @@ const Templates = (() => {
     }
     return [...by.values()];
   }
-  async function generate(file, docs, course, onProgress = () => true) {
-    if (!docs.length || !docs.every(d => Sheets.readiness(d).submit && (d.res.info.kind !== 'activity') === course))
-      throw Error('제출 준비가 끝난 신청서만 선택하세요.');
+  async function generate(file, docs, course, onProgress = () => true, draft = false) {
+    if (!docs.length || !docs.every(d => (draft ? Sheets.readiness(d).ready : Sheets.readiness(d).submit) && (d.res.info.kind !== 'activity') === course))
+      throw Error(draft ? '취합 가능한 신청서를 선택하세요.' : '제출 준비가 끝난 신청서만 선택하세요.');
     if (!file || file.size > 5000000) throw Error('교육청에서 배부한 최종 양식 원본을 선택하세요.');
     const buffer = await file.arrayBuffer();
     if (await Records.fingerprint(buffer) !== hashes[course ? 'course' : 'activity'])
@@ -112,7 +112,7 @@ const Templates = (() => {
           const data = await Xlsx.archive(files).arrayBuffer();
           size += data.byteLength;
           if (size > 128*1024*1024) throw Error('파일이 너무 큽니다. 관할이나 학교를 나누어 선택하세요.');
-          result[`${folder}/${serial}_${label}_${name}.xlsx`] = new Uint8Array(data);
+          result[`${folder}/${draft ? '검토초안_' : ''}${serial}_${label}_${name}.xlsx`] = new Uint8Array(data);
           if (serial%4===0) await new Promise(r=>setTimeout(r,0));
         }
       }

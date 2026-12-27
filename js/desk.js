@@ -5,7 +5,7 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
   const button = (name, click, props = {}) => el('button', { type: 'button', ...props, on: { click } }, name);
   const badge = (s, level) => el('span', { className: 'tag t-' + level }, s);
   const selected = new Set();
-  let office = false;
+  let office = false, direct = false;
   const controls = { district: $('#district'), status: $('#progress'), grade: $('#grade'), query: $('#search') };
   const filters = () => Object.fromEntries(Object.entries(controls).map(([k, c]) => [k, c.value]));
   const shown = () => {
@@ -16,6 +16,19 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
       (a.res.info.grade||9)-(b.res.info.grade||9) || (a.res.info.sem||9)-(b.res.info.sem||9));
     return list;
   };
+  // 학교용 휴대폰에서는 전체 통계와 필터를 목록에서 함께 본다.
+  const mobile = matchMedia('(max-width:760px)');
+  const short = matchMedia('(max-width:760px) and (max-height:650px)');
+  function placeStats() {
+    const metrics = $('#metrics');
+    if (short.matches) $('#files').after($('#board'));
+    else $('.panels').prepend($('#board'));
+    if (mobile.matches && !office) $('.listTools').before(metrics);
+    else $('#selectionBar').before(metrics);
+  }
+  mobile.addEventListener('change', placeStats);
+  short.addEventListener('change', placeStats);
+  placeStats();
   const listButton = $('#toggleList');
   function listOpen(open) {
     document.body.classList.toggle('list-open', open);
@@ -51,7 +64,7 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
   }
   function clear() {
     Object.values(controls).forEach((c) => { c.value = ''; });
-    selected.clear(); $('#sort').value = '';
+    $('#sort').value = '';
   }
   function jump(dir, test = () => true) {
     const list = shown(), i = list.indexOf(current());
@@ -66,13 +79,14 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
       button('다음', () => jump(1), { disabled: !other(Boolean) })];
     const trouble = (d) => Flow.has(d, 'fix', 'unread', 'check');
     const next = other(Flow.blocked) ? button('다음 보류 건 →', () => jump(1, Flow.blocked), { className: 'link' }) :
-      other(trouble) ? button('다음 지적 건 →', () => jump(1, trouble), { className: 'link' }) : null;
+      other(trouble) ? button('지적 있는 다음 신청서 →', () => jump(1, trouble), { className: 'link' }) : null;
     const position = list.includes(cur) ? (list.indexOf(cur) + 1) + ' / ' + list.length : '필터 범위 밖';
     return el('div', { className: 'navigate' }, el('span', {}, position), buttons, next);
   }
   function mode(value) {
     office = value === 'office';
     document.body.classList.toggle('office', office);
+    placeStats();
     for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === value));
     $('#modeIntro').textContent = office ? '여러 학교의 신청서를 함께 점검하고 관할별로 결과를 취합하세요.' : '신청서와 시수 편성표를 대조하고, 고칠 곳과 근거를 확인하세요.';
     clear();
@@ -86,14 +100,20 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
   for (const name of Object.keys(Flow.tests)) $('#progress').append(new Option(name, name));
   Object.values(controls).forEach((c) => c.addEventListener(c === $('#search') ? 'input' : 'change', changeFilter));
   $('#clearFilters').onclick = () => {
-    if (!$('#sort').value && !selected.size && !Object.values(filters()).some(Boolean)) {
+    if (!$('#sort').value && !Object.values(filters()).some(Boolean)) {
       return notify(`이미 전체 ${docs.length}건을 표시하고 있습니다. 파일을 지우려면 ‘모두 비우기’를 누르세요.`);
     }
     clear();
     changeFilter();
-    notify(`검색 조건과 선택을 초기화했습니다. 전체 ${docs.length}건을 표시합니다.`);
+    notify(`검색 조건을 초기화했습니다. 전체 ${docs.length}건을 표시합니다.` + (direct ? ' 직접 선택은 유지됩니다.' : ''));
+  };
+  $('#clearSelection').onclick = () => {
+    selected.clear(); direct = false;
+    files(shown());
+    notify('직접 선택을 해제했습니다. 출력 기본 범위는 현재 필터입니다.');
   };
   $('#selectAll').onchange = (e) => {
+    direct = true;
     for (const d of shown()) if (e.target.checked) selected.add(d.id); else selected.delete(d.id);
     files(shown());
   };
@@ -109,21 +129,21 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
   $('#prevMobile').onclick = () => jump(-1);
   $('#nextMobile').onclick = () => jump(1);
   for (const [id, course] of [['exportActivity', false], ['exportCourse', true], ['meeting', null]]) {
-    $('#' + id).onclick = () => reports.preview({ course, shown: shown(), selected, filters: filters(), office, current: current() });
+    $('#' + id).onclick = () => reports.preview({ course, shown: shown(), selected, direct, filters: filters(), office, current: current() });
   }
   function stats() {
     const f = filters(), pool = Flow.visible(docs, { ...f, status: '' });
-    const names = office ? ['', '학교 확인 필요', '판정 보류', '수정 필요', '검토 중', '취합 가능'] :
+    const names = office ? ['', '판정 보류', '검토 중', '자료 보완 요청', '재검토', '검토 완료'] :
       ['', '판정 보류', '수정 필요', '확인 필요', '취합 가능'];
-    const colors = ['', 'hold', 'hold', 'fix', 'check', 'pass'];
+    const colors = office ? ['', 'hold', 'human', 'fix', 'check', 'pass'] : ['', 'hold', 'fix', 'check', 'pass'];
     $('#metrics').replaceChildren(...names.map((name, i) => {
       const count = name ? pool.filter(Flow.tests[name]).length : pool.length;
       const action = button('', () => {
         $('#progress').value = f.status === name ? '' : name;
         changeFilter();
       }, { 'aria-pressed': String(f.status === name), title: '학교·학년·검색 조건 안에서 센 신청서 수입니다. 상태별로 중복될 수 있습니다.' });
-      action.className = 'metric ' + colors[office || !i ? i : i + 1];
-      action.replaceChildren(el('span', {}, name || '신청서'), el('b', {}, count));
+      action.className = 'metric ' + colors[i];
+      action.replaceChildren(el('span', {}, name==='자료 보완 요청'?'회신 대기':name || '신청서'), el('b', {}, count));
       return action;
     }));
   }
@@ -131,11 +151,16 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
     const n = list.filter((d) => selected.has(d.id)).length;
     $('#selectAll').checked = !!n && n === list.length;
     $('#selectAll').indeterminate = !!n && n !== list.length;
-    $('#selectedCount').textContent = n + '건 선택';
+    const outside = selected.size - n;
+    $('#selectedCount').textContent = selected.size + '건 선택' + (outside ? ' · 필터 밖 ' + outside + '건' : '');
+    $('#clearSelection').hidden = !direct;
+    $('#selectionBar').hidden = $('#mobileSelection').hidden = !office || !direct;
+    $('#mobileSelection').textContent = $('#selectedCount').textContent+' · 대상 확인';
+    $('#inspectSelection').textContent = $('#selectedCount').textContent + ' · 대상 확인';
   }
   function files(list) {
     const box = $('#files'), scroll = box.scrollTop;
-    const ids = new Set(list.map((d) => d.id));
+    const ids = new Set(docs.map((d) => d.id));
     selected.forEach((id) => { if (!ids.has(id)) selected.delete(id); });
     $('#num').textContent = list.length + '건';
     countSelected(list);
@@ -146,11 +171,12 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
       b.replaceChildren(el('b', {}, name),
         el('small', {}, [x.district, !Flow.key(d) && x.school, x.grade && x.grade + '학년', x.sem && x.sem + '학기', x.hours != null && x.hours + '시간'].filter(Boolean).join(' · ')),
         el('span', { className: 'fn' }, x.name || '이름 미확인'),
-        d.over.reviewer ? el('small', {}, Flow.assignee(d)) : '',
-        el('span', { className: 'counts' }, badge(state, level), badge(Flow.progress(d), 'human')),
+        office ? el('small',{className:'owner'},'담당 · '+Flow.assignee(d)) : '',
+        el('span', { className: 'counts' }, badge(state, level), badge(office && Flow.progress(d)==='자료 보완 요청' ? '회신 대기' : Flow.progress(d), Flow.progress(d)==='자료 보완 요청'?'check':'human')),
         d.diff ? el('small', {}, '수정본 · 고쳐짐 ' + d.diff.fixed.length + '건') : '');
       return el('div', { className: 'fileRow' + (active ? ' selected' : '') },
         office && el('input', { type: 'checkbox', checked: selected.has(d.id), 'aria-label': name + ' ' + d.file + ' 취합 선택', on: { change: (e) => {
+          direct = true;
           if (e.target.checked) selected.add(d.id); else selected.delete(d.id);
           countSelected(list);
         } } }), b);
@@ -172,7 +198,8 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
     const root = $('#board'), open = !!root.querySelector('details')?.open;
     const district = $('#district').value;
     const info = el('details', { open, className: 'panel' },
-      el('summary', {}, '학교별 시수 현황 · ' + list.length + '건'),
+      el('summary', {}, office ? '학교별 진행·시수 현황 · 확인된 학교 '+Flow.totals(list).schools+'곳 / 신청서 '+list.length+'건' :
+        '학교별 시수 현황 · ' + list.length + '건'),
       el('p', { className: 'hint' }, '목록과 진행 건수는 현재 필터 기준입니다. 시수는 해당 학교 전체 신청서로 계산하며 필터 밖 자료가 있으면 소계를 함께 표시합니다. 3~6학년은 학년별 한 학기 이상 운영합니다.'));
     // 대량 검토에서 매번 전체 학교 표를 그리지 않고 펼쳤을 때만 만든다.
     if (!open) {
@@ -230,8 +257,8 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
     return el('span', { className: 'track ' + level, 'aria-hidden': 'true' },
       el('span', { style: 'width:' + Math.min(100, hours * 100 / target) + '%' }));
   }
-  function gauge(d, family) {
-    const x = d.res.info, t = Flow.term(family, x.grade, x.sem);
+  function gauge(d, t) {
+    const x = d.res.info;
     if (!t.target || !x.sem) return el('div', { className: 'gauge' }, '학년과 학기를 확인하면 기준 시수가 표시됩니다.');
     const total = t.total ?? x.hours;
     const title = t.total == null ? '개별 시수' : t.docs.length > 1 ? '학기 합계' : '운영 시수';
@@ -246,7 +273,8 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
   }
   function refresh() {
     if (!docs.length) {
-      clear(); listOpen(false);
+      clear(); listOpen(false); selected.clear(); direct=false;
+      $('#selectionBar').hidden = $('#mobileSelection').hidden = true;
       $('#metrics').replaceChildren(); $('#board').replaceChildren();
       return;
     }
@@ -255,5 +283,6 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
     $('#exportActivity').disabled = !docs.some((d) => d.res.info.kind === 'activity');
     $('#exportCourse').disabled = !docs.some((d) => d.res.info.kind !== 'activity');
   }
-  return { range:()=>({shown:shown(), selected, office}), refresh, clear, navigation, gauge, listOpen, shown, select };
+  $('#mobileSelection').onclick = $('#inspectSelection').onclick = () => $('#letters').click();
+  return { range:()=>({shown:shown(), selected, direct, office}), refresh, clear, navigation, gauge, listOpen, shown, select };
 }

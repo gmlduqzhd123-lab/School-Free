@@ -61,18 +61,32 @@ function createReports({ el, docs, say }) {
       printArea.replaceChildren();
     }
   }
-  function official(body, list, course) {
-    const eligible = list.filter(d => Sheets.readiness(d).submit);
+  function outsideSelection(list, shown, range) {
+    if (range !== 'selected') return '';
+    const outside = list.filter(d => !shown.includes(d));
+    return outside.length ? '필터 밖 ' + outside.length + '건도 선택했습니다. ' +
+      [...new Set(outside.map(schoolName))].join(', ') : '';
+  }
+  function official(body, list, course, warning, draft = false) {
+    const statusFor = d => Sheets.readiness(d);
+    const eligible = list.filter(d => draft ? statusFor(d).ready : statusFor(d).submit);
+    if (draft && !eligible.some(d=>!statusFor(d).submit)) return;
     const partial = eligible.some(d=>Sheets.scopeNote(d,eligible));
     const title = course ? '붙임3' : '붙임4';
-    const panel = el('details', {className:'panel official'}, el('summary', {}, title + ' 공식 양식 채우기 · ' + eligible.length + '건'),
-      hint('검토 완료, 절차 확인, 자동 지적 해소를 모두 충족한 건만 반영합니다. 미포함 사유는 아래에서 확인하세요.'));
+    const panel = el('details', {className:'panel '+(draft?'draftForm':'official')},
+      el('summary', {}, title + (draft?' 작성용 초안 · ':' 공식 양식 채우기 · ') + eligible.length + '건'),
+      hint(draft ? '검토용 취합이 가능한 건으로 작성합니다. 제출 전 확인이 남은 초안은 배부하지 마세요.' :
+        '검토 완료, 제출 전 절차 확인, 자동 지적 해소를 모두 충족한 건을 반영합니다. 제출·후속 기록은 나중에 입력하세요.'));
+    if (draft) panel.append(el('ul',{},eligible.filter(d=>!statusFor(d).submit).map(d=>
+      el('li',{},schoolName(d)+' · '+d.res.info.name+' — '+statusFor(d).reasons.join(', ')))));
     const skipped = list.filter(d=>!eligible.includes(d));
     if (skipped.length) panel.append(el('ul',{}, skipped.map(d=>el('li',{},schoolName(d)+' · '+(d.res.info.name || d.file)+' — '+Sheets.readiness(d).reasons.join(', ')))));
     if (eligible.length) {
-      const input = el('input', {type:'file', accept:'.xlsx', 'aria-label':title + ' 최종 원본'});
+      const input = el('input', {type:'file', accept:'.xlsx', 'aria-label':title + (draft?' 초안 작성용 원본':' 최종 원본')});
       const status = el('p',{role:'status',className:'hint'});
-      const action = button('학교·관할별 ZIP 받기', async () => {
+      const action = button(draft?'검토 초안 ZIP 받기':'학교·관할별 ZIP 받기', async () => {
+        if (draft && !confirm('제출 준비 전 자료가 포함된 검토용 초안입니다. 작성할까요?')) return;
+        if (warning && !confirm(warning + '\n이 범위로 작성할까요?')) return;
         if (partial && !confirm('같은 학기 신청서의 일부만 작성됩니다. 다른 범위나 붙임의 제출 대상도 확인했습니까?')) return;
         action.disabled = true;
         status.className = 'hint';
@@ -80,9 +94,9 @@ function createReports({ el, docs, say }) {
           const zip = await Templates.generate(input.files[0],eligible,course, n => {
             status.textContent = '양식 작성 중 · '+n+'번째 파일';
             return panel.isConnected && dialog.open;
-          });
+          },draft);
           if (zip && panel.isConnected && dialog.open) {
-            download(zip,Rules.STD.year+'_'+title+'_학교및관할별.zip');
+            download(zip,(draft?'검토초안_':'')+Rules.STD.year+'_'+title+'_학교및관할별.zip');
             status.textContent = '저장 요청 완료 · 필요한 폴더에서 해당 학교 또는 관할 파일만 꺼내 확인하세요.';
           }
         } catch(e) { status.className='bad'; status.textContent = e.message; }
@@ -95,7 +109,7 @@ function createReports({ el, docs, say }) {
     }
     body.append(panel);
   }
-  function preview({ course, shown, selected, filters, office, current }) {
+  function preview({ course, shown, selected, direct, filters, office, current }) {
     const meeting = course == null;
     const title = meeting ? '협의회 종합표' : course ? '붙임3 과목 취합' : '붙임4 활동 취합';
     const ranges = el('div', { className: 'ranges', role: 'group', 'aria-label': '내보낼 범위' });
@@ -109,10 +123,12 @@ function createReports({ el, docs, say }) {
       const list = scope(range), report = meeting ? null : Sheets.report(list, course);
       for (const b of ranges.children) b.setAttribute('aria-pressed', String(b.value === range));
       const districts = [...new Set(list.map((d) => d.res.info.district || '관할 미확인'))];
-      const description = [names[range], ['filtered', 'selected'].includes(range) && filter,
+      const warning = outsideSelection(list,shown,range);
+      const description = [names[range], range === 'filtered' && filter,
         districts.length && districts.join('·')].filter(Boolean).join(' / ');
       const count = report ? '취합 ' + report.count + '건 · 제외 ' + report.skipped + '건' : '인쇄 대상 ' + list.length + '건';
       body.replaceChildren(el('h3', {}, count), hint(description));
+      if (warning) body.append(el('p',{className:'multi'},warning));
       if (districts.length > 1) body.append(el('p', { className: 'multi' }, '여러 관할이 포함되어 있습니다. 배부 전에 대상 학교를 확인하세요.'));
       if (list.length) {
         body.append(hint(Flow.summary(list)));
@@ -128,10 +144,14 @@ function createReports({ el, docs, say }) {
           table(['관할·학교', '신청서', '시수', meeting ? '상태' : '취합 결과'], rows)));
       } else body.append(hint('대상 신청서가 없습니다. 필터나 선택 범위를 확인하세요.'));
       body.append(hint(meeting ? '인쇄 창에서 PDF로 저장할 수 있습니다. 종합표에는 자동 점검 결과와 검토 상태가 표시됩니다.' :
-        report.count ? '학교용·교육지원청용은 포함 건만 담습니다. 검토 내역에는 위 범위의 제외 건과 사유도 담습니다. 공식 양식에는 아래의 제출 준비 완료 건만 반영됩니다.' :
+        report.count ? '학교용·교육지원청용은 포함 건만 담습니다. 검토 내역에는 위 범위의 제외 건과 사유도 담습니다. 제출용은 준비 완료 건만 반영합니다. 작성용 초안은 별도로 구분됩니다.' :
           '취합 가능한 행이 없어 검토 내역만 받을 수 있습니다.'));
-      if (!meeting && list.length) official(body,list,course);
+      if (!meeting && list.length) {
+        official(body,list,course,warning);
+        official(body,list,course,warning,true);
+      }
       const action = button(meeting ? '종합표 인쇄 / PDF 저장' : report.count ? report.count + '건 검토용 엑셀 받기' : '검토 내역만 받기', () => {
+        if (warning && !confirm(warning + '\n이 범위로 내보낼까요?')) return;
         try {
           if (meeting) {
             close();
@@ -154,7 +174,7 @@ function createReports({ el, docs, say }) {
       btn.value = key;
       ranges.append(btn);
     }
-    display(office && selected.size ? 'selected' : 'filtered');
+    display(office && direct ? 'selected' : 'filtered');
     show(title + ' · 대상 확인', ranges, body, actions);
   }
 
@@ -212,5 +232,5 @@ function createReports({ el, docs, say }) {
         el('div', {}, el('div', { className: 'row' }, query, button('전체 보기', () => { query.value = ''; search(); })), count, out)));
     query.focus({preventScroll:true}); query.select();
   }
-  return { preview, show, close, download, original };
+  return { preview, show, close, download, original, outsideSelection };
 }

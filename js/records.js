@@ -4,7 +4,9 @@
   else root.Records = factory(root.Rules, root.Policy, root.Extract);
 })(globalThis, function (Rules, Policy, Extract) {
   'use strict';
-  const format = 'School-Free/2027/review-1';
+  // 구버전이 새 내부 메모를 전달 문구로 다루지 못하도록 새 기록은 별도 형식으로 저장한다.
+  const format = 'School-Free/2027/review-2';
+  const previousFormat = 'School-Free/2027/review-1';
   async function fingerprint(bytes) {
     if (!globalThis.crypto?.subtle) return null;
     const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -15,10 +17,45 @@
   }
   const links = ['plan','summary','lesson','checklist','material'];
   const allowed = ['school', 'district', 'year', 'kind', 'grades', 'semesters', 'hours', 'name', 'subjects',
-    'schoolProof', 'reviewer', 'reviewDate', 'round', 'logs', 'review', 'book', 'confirmed', 'parts', 'establishment', 'materialUse', 'imported'];
+    'schoolProof', 'summaryProof', 'reviewer', 'reviewDate', 'round', 'logs', 'review', 'book', 'confirmed', 'checked', 'parts', 'establishment', 'materialUse', 'imported'];
   function issues(items) {
     return JSON.stringify(items.filter((i) => ['hold', 'check', 'fix', 'unread'].includes(i.level))
       .map((i) => [i.level, i.id, i.title]).sort());
+  }
+  function comparable(a,b) {
+    return !!Policy.schoolKey(a) && Policy.schoolKey(a)===Policy.schoolKey(b) && a.kind===b.kind &&
+      !!a.grade && a.grade===b.grade && !!a.sem && a.sem===b.sem && Policy.hasName(a.name) && Extract.nos(a.name)===Extract.nos(b.name);
+  }
+  // 직전 판정의 비교에 쓰는 항목만 보관한다. 이전 원본과 세부 본문은 복사하지 않는다.
+  function comparison(prev) {
+    const keys = ['school','district','year','schoolProof','kind','grade','sem','name','hours','subjects','establishment'];
+    const info = Object.fromEntries(keys.map(k=>[k,prev.info[k]]));
+    const items = prev.items.filter(i=>['fix','hold','check','unread'].includes(i.level)).map(i=>({
+      id:i.id, title:i.title, level:i.level, area:i.area,
+      where:i.area==='엑셀 대조'?i.where:undefined,
+      kids:i.kids?.map(k=>({id:k.id,title:k.title}))
+    }));
+    const marks = Object.create(null);
+    for (const i of items) {
+      const key = i.id+'|'+i.title, m=prev.marks[key];
+      if (m) marks[key]={use:m.use,memo:m.memo};
+    }
+    return {file:prev.file,info,items,marks};
+  }
+  function readComparison(prev,x) {
+    check(object(prev) && string(prev.file) && object(prev.info) && object(prev.marks));
+    const info=prev.info;
+    check(['school','district','kind','name'].every(k=>string(info[k])) &&
+      ['year','grade','sem'].every(k=>Number.isInteger(info[k])) &&
+      (info.hours==null || Number.isInteger(info.hours)) &&
+      (info.establishment==null || string(info.establishment)) &&
+      (info.subjects==null || Array.isArray(info.subjects) && info.subjects.every(string)) && comparable(info,x));
+    const valid=i=>object(i) && string(i.id) && string(i.title);
+    check(Array.isArray(prev.items) && prev.items.every(i=>valid(i) && string(i.area) &&
+      ['fix','hold','check','unread'].includes(i.level) && (i.where==null || string(i.where)) &&
+      (i.kids==null || Array.isArray(i.kids) && i.kids.every(valid))));
+    check(Object.values(prev.marks).every(m=>object(m) && typeof m.use==='boolean' && string(m.memo)));
+    return comparison(prev);
   }
   function snapshot(docs, sheets, school) {
     if (!docs.length || docs.some((d) => !d.hash)) throw Error('원본을 식별하지 못했습니다. HTTPS에서 원본을 다시 여세요.');
@@ -30,7 +67,8 @@
         const s = sheets.find((a) => a.id === d.over[k]);
         sources[k] = s && s.hash ? [s.hash, s.name, d.over[k + 'School']] : [];
       }
-      return { file: d.file, hash: d.hash, issues: issues(d.items), identity: identity(info), over, sources, marks: d.marks, draft: d.draft, base: d.base };
+      return { file: d.file, hash: d.hash, issues: issues(d.items), identity: identity(info), over, sources, marks: d.marks, draft: d.draft, base: d.base,
+        prev: d.prev && comparable(d.prev.info,info) ? comparison(d.prev) : undefined };
     });
     const drafts = [];
     for (const [key, entry] of school) {
@@ -54,6 +92,7 @@
       else if (k === 'reviewer') check(string(v) && v.length<=60);
       else if (k === 'round') check(string(v) && /^([1-9]\d?)?$/.test(v));
       else if (k === 'reviewDate') check(string(v) && /^(\d{4}-\d\d-\d\d)?$/.test(v));
+      else if (k === 'checked') check(Array.isArray(v) && v.length <= Rules.HUMAN.length && v.every(id=>Rules.HUMAN.some(i=>i.id===id)));
       else if (k === 'confirmed') check(Array.isArray(v) && v.length <= 100 && v.every(string));
       else if (k === 'kind') check(Object.hasOwn(Policy.kinds, v));
       else if (k === 'review') check(['', '자료 보완 요청', '재검토', '검토 완료'].includes(v));
@@ -62,12 +101,14 @@
       else check(string(v) || (k === 'district' || k === 'school') && v === null);
       fields[k] = v;
     }
+    if (fields.confirmed) fields.confirmed = fields.confirmed.map(t =>
+      ['서식3·4·7 및 붙임3 준비','서식4·5·7 및 붙임3 준비'].includes(t) ? t.replace(' 및 붙임3','') : t);
     return fields;
   }
   function plan(text, docs, sheets) {
     let data;
     try { data = JSON.parse(text); } catch { check(false); }
-    check(data?.format === format && Array.isArray(data.files) && data.files.length && Array.isArray(data.drafts));
+    check([format,previousFormat].includes(data?.format) && Array.isArray(data.files) && data.files.length && Array.isArray(data.drafts));
     const accepted = [], skipped = [], drafts = new Map();
     const counts = new Map();
     for (const f of data.files) {
@@ -92,6 +133,7 @@
           over[k + 'School'] = key;
         } else {
           over[k] = -1;
+          if (k === 'summary') delete over.summaryProof;
           if (k === 'summary' && over.imported) {
             for (const [field,value] of Object.entries(over.imported)) if (over[field] === value) delete over[field];
             delete over.imported;
@@ -99,14 +141,18 @@
           missing = true;
         }
       }
+      if (missing) delete over.checked;
       if (missing && over.review === '검토 완료') over.review = '재검토';
       const marks = Object.create(null);
       for (const [k, m] of Object.entries(f.marks)) {
         check(k.includes('|') && object(m) && string(m.memo) && typeof m.use === 'boolean');
-        marks[k] = { use: m.use, memo: m.memo, set: !!m.set };
+        // 이전 버전의 용도가 불분명한 메모는 내부 기록으로만 복원한다.
+        check(m.message === undefined || string(m.message));
+        marks[k] = { use:m.use, memo:m.memo, message:data.format===format && m.message || '', request:data.format===format && m.request === true, set:!!m.set };
       }
       check(f.draft === undefined || string(f.draft) && string(f.base));
-      accepted.push({ d, info: x, missing, issues: f.issues || "", values: { over, marks, draft: f.draft, base: f.base } });
+      const prev = f.prev===undefined ? undefined : readComparison(f.prev,x);
+      accepted.push({ d, info:x, missing, issues:f.issues || '', values:{over,marks,draft:f.draft,base:f.base,prev} });
     }
     // 학교 전체 의견은 저장 당시에 포함된 원본이 모두 일치할 때만 이어 붙인다.
     const byDoc = new Map(accepted.map((a) => [a.d, a.info]));
@@ -118,7 +164,7 @@
         drafts.set(entry.key, { text: entry.text, base: entry.base });
       }
     }
-    return { accepted, skipped, drafts, draftsSkipped: data.drafts.length - drafts.size };
+    return { accepted, skipped, drafts, legacy:data.format===previousFormat, draftsSkipped: data.drafts.length - drafts.size };
   }
   function log(d, note) {
     const o = d.over;
@@ -126,5 +172,5 @@
     const entry = [time, o.reviewer || '미배정', o.round && o.round+'차', note].filter(Boolean).join(' · ');
     o.logs = [...(o.logs || []),entry.slice(0,500)].slice(-100);
   }
-  return { log, links, fingerprint, snapshot, plan, issues };
+  return { log, links, comparable, fingerprint, snapshot, plan, issues };
 });

@@ -53,12 +53,12 @@ for (const course of [false, true]) test((course ? '과목' : '활동') + ' 취�
   const shown = Flow.visible(all, { district: '나주', grade: '4', query: '마을탐구' });
   assert.equal(shown.length, 2);
   const selected = new Set([2, 3]);
-  for (const [range, count] of [['filtered', 2], ['selected', 1], ['all', 3]]) {
+  for (const [range, count] of [['filtered', 2], ['selected', 2], ['all', 3]]) {
     const list = Flow.scope(all, shown, selected, range, course);
     const book = Sheets.report(list, course);
     for (const sheet of book.sheets) {
       assert.equal(sheet.rows.length - sheet.header, count);
-      if (range !== 'all') assert.ok(!JSON.stringify(sheet.rows).includes('고흥'));
+      assert.equal(JSON.stringify(sheet.rows).includes('고흥'), range !== 'filtered');
       if (range === 'selected') assert.ok(JSON.stringify(sheet.rows).includes('마을 탐구 3'));
     }
     assert.equal(Flow.scope(all, shown, selected, range, !course).length, 0);
@@ -97,4 +97,45 @@ test('학교 전체 초안은 학교 구성원이 바뀌면 복원하지 않는�
   const json = Records.snapshot([a, b], [], drafts);
   assert.equal(Records.plan(json, [a, b], []).drafts.get(key).text, '학교 전체 의견');
   assert.equal(Records.plan(json, [a], []).drafts.size, 0);
+});
+
+test('새 기록은 메모 공개 설정을 구분하며 구버전의 메모는 내부용으로만 복원한다',()=>{
+  const d=original(), key='matname|교재 미확인';
+  d.marks[key]={memo:'내부',use:true,message:'학교용',request:true};
+  d.over.checked=['h1','h2'];
+  const s=Records.snapshot([d],[],new Map());
+  const plan=Records.plan(s,[original()],[]);
+  const restored=plan.accepted[0].values;
+  assert.equal(restored.marks[key].request,true);
+  assert.equal(restored.marks[key].message,'학교용');
+  assert.deepEqual(restored.over.checked,['h1','h2']);
+  const legacy=JSON.parse(s);
+  legacy.format='School-Free/2027/review-1';
+  legacy.files[0].marks[key]={memo:'이전 메모',use:true};
+  legacy.files[0].over.confirmed=['서식3·4·7 및 붙임3 준비'];
+  const migrated=Records.plan(JSON.stringify(legacy),[original()],[]);
+  assert.equal(migrated.legacy,true);
+  const old=migrated.accepted[0].values;
+  assert.equal(old.marks[key].memo,'이전 메모');
+  assert.equal(old.marks[key].request,false);
+  assert.equal(old.marks[key].message,'');
+  assert.deepEqual(old.over.confirmed,['서식3·4·7 준비']);
+});
+
+test('직전 비교 요약에서는 원본 본문을 빼고 다른 학교의 비교 정보는 거부한다',()=>{
+  const d=original();
+  d.prev={file:'이전.hwpx',info:{...d.res.info,hours:14},marks:{},items:[
+    {level:'fix',area:'시수',id:'x',title:'시수 확인',detail:'이전 원문 발췌',kids:[{id:'cell',title:'시수'}]}
+  ]};
+  const s=Records.snapshot([d],[],new Map());
+  assert.ok(!s.includes('이전 원문 발췌'));
+  const restored=Records.plan(s,[original()],[]).accepted[0].values;
+  assert.equal(restored.prev.info.hours,14);
+  assert.equal(restored.prev.items[0].kids[0].id,'cell');
+  const changed=JSON.parse(s);
+  changed.files[0].prev.info.school='여수동초등학교';
+  assert.throws(()=>Records.plan(JSON.stringify(changed),[original()],[]));
+  changed.files[0].prev.info.school=d.res.info.school;
+  changed.files[0].prev.items[0].kids='잘못된 값';
+  assert.throws(()=>Records.plan(JSON.stringify(changed),[original()],[]));
 });

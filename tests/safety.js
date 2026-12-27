@@ -93,3 +93,40 @@ test('명단 외 학교는 직접 확인한 관할과 학년도에서만 묶는�
   assert.equal(Policy.schoolKey({...d,district:'목포'}),null);
   assert.equal(Policy.schoolKey({...d,year:2028}),null);
 });
+
+test('양식 작성과 학교 제출 준비는 후속 기록·승인과 분리된다',()=>{
+  for (const kind of ['activity','new','existing']) {
+    const d={res:{info:{...base,kind,hours:29}},items:[],over:{parts:'국어 29',review:'검토 완료',
+      materialUse:'교재 활용',book:'develop',confirmed:Policy.stages(kind,'develop').before}};
+    const status=Sheets.readiness(d);
+    assert.equal(status.submit,true);
+    assert.ok(status.later.some(t=>t.includes('제출')));
+    if (kind==='new') {
+      assert.ok(status.later.includes('교육감 승인'));
+      assert.ok(status.later.includes('심의본 6부'));
+      assert.ok(!status.steps.includes('교육지원청 검토'));
+    }
+    d.over.confirmed.pop();
+    assert.equal(Sheets.readiness(d).submit,false);
+    assert.equal(Sheets.readiness(d).ready,true);
+    d.items.push({level:'hold',title:'보류'});
+    assert.equal(Sheets.readiness(d).ready,false);
+  }
+});
+
+test('명단 외 학교는 확인된 학교의 같은 취합표·행 하나만 재대조한다',()=>{
+  const info={...base,school:'한빛가상초등학교'};
+  const row={...info,row:4,parts:[['국어',14]],issues:[]};
+  const s={name:'학교용',hash:'A',type:'summary',course:false,rows:[row]};
+  assert.equal(Sheets.counterpart(s,info).length,0);
+  info.schoolProof=Policy.proof(info);
+  assert.equal(Sheets.counterpart(s,info).length,1);
+  assert.equal(Sheets.compare(s,info,[])[0].id,'summaryConfirm');
+  const over={summaryProof:Sheets.rowProof(s,info,row)};
+  assert.equal(Sheets.compare(s,info,[],over)[0].level,'pass');
+  assert.equal(Sheets.compare({...s,hash:'B'},info,[],over)[0].level,'hold');
+  assert.equal(Sheets.compare({...s,rows:[row,row]},info,[],over)[0].level,'hold');
+  for (const fields of [{district:'목포'},{year:2028},{school:'한빛초등학교'},{grade:5},{sem:2},{name:'다른 활동'}])
+    assert.equal(Sheets.counterpart({...s,rows:[{...row,...fields}]},info).length,0);
+  assert.equal(Sheets.counterpart({...s,course:true},info).length,0);
+});

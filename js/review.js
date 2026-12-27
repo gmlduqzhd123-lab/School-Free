@@ -83,10 +83,16 @@ function createReview({ el, docs, sheets, reports, notify, recheck, removeSheet 
     const o = d.over;
     for (const [k,v] of Object.entries(o.imported || {})) if (o[k] === v) delete o[k];
     delete o.imported;
+    delete o.summaryProof;
   }
   function change(d, key, value) {
     const o = d.over;
     const meta = ['reviewer','reviewDate','round'].includes(key);
+    if (o.checked?.length && !meta && !['review','confirmed','summaryProof'].includes(key)) {
+      delete o.checked;
+      Records.log(d,'검토 대상 변경 · 직접 확인 초기화');
+      notify('검토 대상이 바뀌어 직접 확인 항목을 초기화했습니다.');
+    }
     if (!meta && key !== 'review' && o.review === '검토 완료') {
       o.review = '재검토';
       Records.log(d,'검토값 변경으로 재검토');
@@ -99,7 +105,7 @@ function createReview({ el, docs, sheets, reports, notify, recheck, removeSheet 
     if (['school','district','year'].includes(key)) delete o.schoolProof;
     if (key === 'school') delete o.district;
     // 연결한 행에서 복사한 값은 다른 학교·신청서에 그대로 쓰지 않는다.
-    if (o.imported && ['school', 'district', 'year', 'grades', 'semesters', 'kind', 'name', 'summary'].includes(key)) {
+    if ((o.imported || o.summaryProof) && ['school', 'district', 'year', 'grades', 'semesters', 'kind', 'name', 'summary'].includes(key)) {
       forgetImported(d);
     }
     if (value === undefined) delete o[key]; else o[key] = value;
@@ -231,7 +237,15 @@ function createReview({ el, docs, sheets, reports, notify, recheck, removeSheet 
     const suggestion = Sheets.suggestedParts(d.doc.form1, x.hours);
     if (suggestion && !o.parts) sources.append(button('기타 특이사항에서 가져오기 · ' + suggestion, () => set('parts', suggestion)));
     const s = linked(d, 'summary'), rows = s && Sheets.counterpart(s, x);
-    if (rows?.length === 1 && !rows[0].issues.length && rows[0].hours===x.hours) {
+    const proof = rows?.length===1 && Sheets.rowProof(s,x,rows[0]);
+    if (proof && proof!==o.summaryProof) {
+      const r = rows[0];
+      const text = [s.file,s.name,r.row+'행',r.district,r.school,r.year+'학년도',r.grade+'학년 '+r.sem+'학기',r.name,r.hours+'시간'].join(' · ');
+      sources.append(el('div',{className:'rowCheck'},el('strong',{},'명단 외 학교 대조 후보'),hint(text),
+        button('이 행을 직접 확인',()=>{
+          if (confirm(text+'\n이 신청서와 같은 학교와 활동·과목이 맞습니까?')) set('summaryProof',proof);
+        })));
+    } else if (rows?.length === 1 && !rows[0].issues.length && rows[0].hours===x.hours) {
       const r = rows[0];
       sources.append(button(r.row + '행의 취합 정보 가져오기', () => {
         if ((o.parts || x.establishment || o.materialUse) && !confirm('현재 설립 구분과 확보 시수, 교재 활용 방안을 선택한 행의 값으로 바꾸시겠습니까?')) return;
@@ -254,8 +268,19 @@ function createReview({ el, docs, sheets, reports, notify, recheck, removeSheet 
       manual.append(hint('2026년 10~12월 필수 컨설팅을 거쳐 개설 결과를 학교에서 2027년 2월 12일까지, 교육지원청에서 2월 19일까지 제출합니다.'));
     }
     manual.append(hint('지침 본문과 체크리스트의 학기당 최대 3개를 적용합니다. NEIS 안내에는 2개로 적혀 있어 3개 편성 시 담당 부서에 확인하세요.'));
-    manual.append(el('div', { className: 'checks' }, steps.map((t) => el('label', {},
-      el('input', { type: 'checkbox', checked: done.includes(t), on: { change: (e) => set('confirmed', e.target.checked ? [...done, t] : done.filter((v) => v !== t)) } }), t))));
+    const after = Policy.stages(x.kind,o.book).after;
+    const checks = (list,follow) => el('div',{className:'checks '+(follow?'follow':'before')},list.map(t=>
+      el('label',{},el('input',{type:'checkbox',checked:done.includes(t),on:{change:e=>{
+        const next = e.target.checked ? [...done,t] : done.filter(v=>v!==t);
+        if (!follow) return set('confirmed',next);
+        // 사후 기록만 변경해도 검토 완료가 풀리면 결과 제출을 기록할 수 없다.
+        o.confirmed=next;
+        Records.log(d,t+(e.target.checked?' 기록':' 기록 해제'));
+        recheck(d);
+      }}}),t)));
+    manual.append(el('h4',{},'제출 전 확인'),checks(steps,false),
+      el('h4',{},'제출 및 후속 기록 · '+after.filter(t=>done.includes(t)).length+'/'+after.length),
+      hint('실제로 처리한 뒤 체크하세요. 아래 항목은 양식 작성과 학교의 제출 준비 판정에서 제외됩니다.'),checks(after,true));
     const meta = (title,k,type,props) => el('label',{},title,el('input',{type,value:o[k] || '',...props,
       'aria-label':title, on:{change:e=>{
         const field=e.target;

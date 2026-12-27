@@ -141,6 +141,8 @@ def check(page, root):
     expect(q('#notice')).to_contain_text('초기화했습니다')
     for selector in ('#search', '#grade', '#district', '#progress'):
         expect(q(selector)).to_have_value('')
+    expect(q('#selectedCount')).to_have_text('1건 선택')
+    q('#clearSelection').click()
     expect(q('#selectedCount')).to_have_text('0건 선택')
     expect(q('.file')).to_have_count(2)
     q('#clearFilters').click()
@@ -190,6 +192,9 @@ def check(page, root):
         window.printControls = getComputedStyle(document.querySelector('#mobilebar')).display;
     }""")
     q('#meeting').click()
+    expect(modal.locator('.ranges [aria-pressed=true]')).to_contain_text('직접 선택')
+    expect(modal).to_contain_text('필터 밖 1건')
+    modal.locator('[value="filtered"]').click()
     page.set_viewport_size({'width': 794, 'height': 1123})
     page.emulate_media(media='print')
     modal.locator('.main').evaluate('button => button.click()')

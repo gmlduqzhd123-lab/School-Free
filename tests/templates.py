@@ -14,11 +14,11 @@ def verify(page, tmp, template, course):
     with page.expect_download() as pending:
         page.evaluate("""async course => {
           const docs=Array.from({length:10},(_,j)=>{
-            const kind = course?'existing':'activity';
+            const kind = course?(j%2?'existing':'new'):'activity';
             const [district,school]=j===9?['나주','나주초등학교']:['여수','여수서초등학교'];
             const x={school,district,kind,name:'=검증'+j,grade:4,sem:1,hours:29,establishment:'공립',year:2027};
             return {res:{info:x},items:[],over:{review:'검토 완료',parts:'국어 12, 창체 17',
-              confirmed:Policy.requirements(kind),materialUse:(course?'(3안) ':'')+'교과서 없이 교수.학습 자료 활용'}};
+              book:'none',confirmed:Policy.stages(kind,'none').before,materialUse:(course?'(3안) ':'')+'교과서 없이 교수.학습 자료 활용'}};
           });
           const input=document.querySelector('#template');
           const result = await Templates.generate(input.files[0],docs,course);

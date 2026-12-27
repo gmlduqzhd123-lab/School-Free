@@ -12,8 +12,9 @@ function createLetters({ el, reports, docs, desk, school, opinionText, schoolTex
   function requestText(d) {
     const issues = d.items.filter(i=>['fix','hold','check','unread'].includes(i.level));
     const lines = issues.map((i,j)=>{
-      const memo=d.marks[keyOf(i)]?.memo;
-      return [`${j+1}. [${labels[i.level]}] ${i.title}`,i.how,[i.where,i.basis].filter(Boolean).join(' · '),memo].filter(Boolean).join('\n   ');
+      const mark=d.marks[keyOf(i)];
+      return [`${j+1}. [${labels[i.level]}] ${i.title}`,i.how,[i.where,i.basis].filter(Boolean).join(' · '),
+        mark?.request && mark.message?.trim()].filter(Boolean).join('\n   ');
     });
     const missing = Sheets.readiness(d).why;
     if (missing.length) lines.push('취합 전 확인 · '+missing.join(' / '));
@@ -47,33 +48,38 @@ function createLetters({ el, reports, docs, desk, school, opinionText, schoolTex
     return {text:heading.filter(Boolean).join('\n\n'),stale};
   }
   function preview() {
-    const {shown,selected,office}=desk.range();
+    const {shown,selected,direct,office}=desk.range();
     const active=current();
     const scopes = {filtered:shown,all:docs};
-    if (office) scopes.selected=shown.filter(d=>selected.has(d.id));
+    if (office) scopes.selected=Flow.scope(docs,shown,selected,'selected',null);
     if (active && Flow.key(active)) scopes.school=Flow.full(docs,[active]);
     const rangeNames={filtered:'현재 필터',all:'전체 신청서',selected:'직접 선택',school:'현재 학교'};
     const select=(label,options)=>el('label',{},label,el('select',{'aria-label':label,on:{change:display}},
       Object.entries(options).map(([value,title])=>el('option',{value},title))));
     const type=select('문서 종류',kinds);
     const range=select('출력 범위',Object.fromEntries(Object.entries(scopes).map(([k,list])=>[k,rangeNames[k]+' '+list.length+'건'])));
-    range.lastChild.value=office && selected.size?'selected':office?'filtered':scopes.school?'school':'filtered';
+    range.lastChild.value=office && direct?'selected':office?'filtered':scopes.school?'school':'filtered';
     const body=el('div',{className:'previewBody'}), actions=el('div',{className:'modalActions'});
     function display() {
       const kind=type.lastChild.value, list=scopes[range.lastChild.value];
       const known=list.filter(d=>!Flow.needsSchool(d));
       const target=known.filter(d=>kind==='compare'?d.diff:kind==='request'?requestText(d):true);
       const groups=Flow.groups(target);
+      const warning=reports.outsideSelection(target,shown,range.lastChild.value);
       const letters=groups.map(g=>({...textFor(g,kind),label:name(g[0]),count:g.length}));
       const stale=letters.filter(l=>l.stale);
       body.replaceChildren(el('h3',{},`${letters.length}개 학교 · 신청서 ${target.length}건`),
         el('p',{className:'hint'},`학교·관할·학년도 미확인 ${list.length-known.length}건 제외 · 해당 문서 없음 ${known.length-target.length}건 제외`),
         el('p',{className:'hint'},'학교별로 내용을 펼쳐 배부 대상을 확인하세요. PDF 저장은 인쇄 창에서 선택합니다. 인쇄물은 학교마다 새 쪽으로 시작합니다.'));
+      if (warning) body.append(el('p',{className:'multi'},warning));
+      if (!list.length) body.append(el('p',{className:'bad'},'출력할 신청서가 없습니다. 출력 범위를 다시 선택하세요.'));
+      if (kind==='request') body.append(el('p',{className:'hint'},'미해결 자동 지적과 요청서용으로 선택한 학교 전달 문구를 담습니다. 내부 메모는 제외합니다.'));
       if (stale.length) body.append(el('p',{className:'bad'},'작성 후 판정이 바뀐 초안이 있습니다. 해당 신청서의 문안을 확인하고 인쇄하세요.'));
-      for (const letter of letters) body.append(el('details',{className:'letter'},
+      for (const letter of letters) body.append(el('details',{className:'letter',open:letters.length===1},
         el('summary',{},letter.label+' · '+letter.count+'건'+(letter.stale?' · 초안 재확인':'')),
         el('pre',{},letter.text)));
       const print=button('학교별 인쇄 / PDF 저장',()=>{
+        if (warning && !confirm(warning + '\n이 범위로 인쇄할까요?')) return;
         if (stale.length && !confirm('판정 변경이 반영되지 않은 의견서가 있습니다. 문안을 확인했습니까?')) return;
         reports.close();
         const out=$('#printReport');

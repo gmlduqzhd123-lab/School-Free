@@ -179,7 +179,7 @@ function createReports({ el, docs, say }) {
   }
 
   // 판정에 사용한 텍스트를 원본 행 단위로 탐색한다. 읽지 못한 위치를 특정하지 않는다.
-  function original(d, item, sheet) {
+  function original(d, item, sheet, ref) {
     const raw = [], lookup = (s) => Extract.dots(s).toLowerCase();
     const push = (where, text) => {
       const value = Extract.flat(text);
@@ -192,6 +192,12 @@ function createReports({ el, docs, say }) {
       for (const r of sheet.rows) push(r.row + '행', [r.district, r.school, r.name, termName(r), ...r.parts.flat()].join(' '));
     } else {
       const rawDoc = sheet?.doc || d.doc;
+      if (sheet?.doc && d && (item?.id==='total' || item?.kids?.some(k=>k.id==='total'))) {
+        const table = d.doc.form1?.table;
+        const label = table?.cells.find(c=>c.key==='운영시수');
+        if (label) push(d.file+' · 신청서 '+(label.row+1)+'행',
+          table.cells.filter(c=>c.row===label.row).map(c=>c.text).join(' | '));
+      }
       const tables = rawDoc.L.tables;
       for (const [j, t] of tables.entries()) {
         const rows = new Map();
@@ -203,34 +209,65 @@ function createReports({ el, docs, say }) {
       }
       for (const [j, p] of rawDoc.L.paras.entries()) if (!p.table) push('문단 ' + (j + 1), p.text);
     }
-    const terms = { noSchool: '학교', school: '학교', noDistrict: '학교', noYear: '적용기간', yearScope: '적용기간',
-      week: '운영시수', xsum: '운영시수', hours: '운영시수', min: '운영시수', split: '지도대상', noTerm: '지도대상',
-      xname: '활동명', name: d?.res.info.kind === 'activity' ? '활동명' : '과목명', teacher: '지도교사', matname: '교재/자료명' };
-    const hintTerm = terms[item?.id] || (item?.where || '').split(' > ').pop();
-    const query = el('input', { type: 'search', placeholder: '원문 전체에서 찾기', 'aria-label': '원문 검색',
-      value: hintTerm && raw.some((r) => r.normalized.includes(lookup(hintTerm))) ? hintTerm : '' });
-    const out = el('div', { className: 'raw', tabIndex: 0 });
-    const count = hint(''); count.setAttribute('role','status');
-    function search() {
-      const found = raw.filter((r) => r.normalized.includes(lookup(query.value)));
-      count.textContent = '관련 문구 검색 결과 ' + found.length + '행 · 문서에서 추출한 순서이며 원본 쪽수와 다를 수 있습니다.';
-      const needle=query.value.trim().toLowerCase();
-      out.replaceChildren(...found.map(r=>{
-        const start=needle?r.value.toLowerCase().indexOf(needle):-1;
-        const text=start<0 ? r.value : [r.value.slice(0,start),el('mark',{},r.value.slice(start,start+needle.length)),r.value.slice(start+needle.length)];
-        return el('div',{className:needle?'matched':''},el('b',{},r.where),el('p',{},text));
-      }));
-      if (!found.length) out.append(hint('검색 결과가 없습니다. 원본 파일에서 확인하세요.'));
-      out.scrollTop = 0;
+    const terms = { noSchool:'학교', school:'학교', noDistrict:'학교', noYear:'적용 기간', yearScope:'적용 기간',
+      week:'운영 시수', xsum:'운영 시수', hours:'운영 시수', min:'운영 시수', split:'지도 대상', noTerm:'지도 대상',
+      xname:'활동명', name:d?.res.info.kind==='activity'?'활동명':'과목명', teacher:'지도교사', matname:'교재/자료명',
+      recv:'운영위원장', attach:'붙임', subject:'편성 교과', date:'년', grade:'지도 대상', sem:'학기' };
+    const focus = terms[item?.id] || (item?.id?.startsWith('f_') ? item.id.slice(2) : (item?.where || '').split(' > ').pop());
+    // 실제 추출한 두 행을 함께 보여 준다. 별도 지도계획을 연결한 경우 출처도 구분한다.
+    const mismatch = item?.id==='total' ? item : item?.kids?.find(k=>k.id==='total');
+    const last = mismatch && (sheet?.doc || d.doc).unit?.rows.find(r=>r.lesson?.to===mismatch.alt);
+    const important = [];
+    if (mismatch) {
+      // 표준 양식에서는 '지도 대상/학기'와 '운영 시수'가 같은 행에 있다.
+      const form = raw.find(r=>r.value.split('|').some(c=>lookup(c)==='운영시수'));
+      const row = last && raw.find(r=>r.value.split('|').some(c=>lookup(c)===lookup(last.lessonText)) &&
+        (!last.topic || r.normalized.includes(lookup(last.topic))));
+      if (form) important.push([form,d.doc.form1?.hoursText || '운영 시수']);
+      if (row) important.push([row,last.lessonText]);
+    } else if (focus) {
+      for (const r of raw) if (r.normalized.includes(lookup(focus))) important.push([r,focus]);
     }
-    query.oninput = search;
-    search();
-    const ref = item ? el('div', { className: 'ref' }, el('h3', {}, item.title), item.detail && el('p', {}, item.detail),
-      item.how && el('p', {}, item.how), hint([item.where, item.basis].filter(Boolean).join(' · '))) : null;
-    show('원문과 근거', hint(sheet ? sheet.file + ' · ' + sheet.name : d.file),
-      el('div', { className: 'sourceGrid' + (ref ? ' split' : '') }, ref,
-        el('div', {}, el('div', { className: 'row' }, query, button('전체 보기', () => { query.value = ''; search(); })), count, out)));
-    query.focus({preventScroll:true}); query.select();
+    const query = el('input', { type:'search', placeholder:'원문 전체에서 찾기', 'aria-label':'원문 검색' });
+    const out = el('div', { className:'raw', tabIndex:0, 'aria-label':'원문 발췌' });
+    const count = hint(''); count.setAttribute('role','status');
+    function highlight(row, term) {
+      const value = row.value, needle = lookup(term);
+      if (!needle) return value;
+      const offset=row.normalized.indexOf(needle);
+      if (offset<0) return value;
+      let start=0, end=0, length=0;
+      for (;end<value.length && length<offset+needle.length;end++) {
+        if (length===offset) start=end;
+        length+=lookup(value[end]).length;
+      }
+      return [value.slice(0,start),el('mark',{},value.slice(start,end)),value.slice(end)];
+    }
+    const all = button('전체 보기',()=>{query.value='';search(false);});
+    const match = button('관련 행',()=>{query.value='';search(true);});
+    match.hidden=!important.length;
+    function search(related=false) {
+      const needle=lookup(query.value);
+      const found=related && important.length ? important :
+        raw.filter(r=>r.normalized.includes(needle)).map(r=>[r,query.value]);
+      match.setAttribute('aria-pressed',String(related));
+      all.setAttribute('aria-pressed',String(!needle && !related));
+      count.textContent=(related?'관련 행 ':needle?'검색 결과 ':'전체 ')+found.length+'개 · 추출 순서와 원본 쪽 배치가 다를 수 있습니다.';
+      out.replaceChildren(...found.map(([r,key])=>el('div',{className:key?'matched':''},
+        el('b',{},r.where),el('p',{},highlight(r,key)))));
+      if (!found.length) out.append(hint('검색 결과가 없습니다. 원본 파일에서 확인하세요.'));
+      out.scrollTop=0;
+    }
+    query.oninput=()=>search();
+    search(important.length>0);
+    const filename=sheet ? sheet.file+' · '+sheet.name : d.file;
+    const excerpt=el('section',{className:'excerpt'},
+      el('div',{className:'sourceHead'},resultIcon('file',20),el('strong',{},'원문 발췌'),el('span',{},filename)),
+      el('div',{className:'row sourceSearch'},query,match,all),count,out);
+    show('원문과 근거',d && hint([d.res.info.school || '학교 미확인',d.res.info.name || d.file].join(' · ')),
+      el('div',{className:'sourceGrid'+(ref?' split':'')},excerpt,ref));
+    if (!ref) query.focus({preventScroll:true});
+    else dialog.querySelector('.dialogHead button').focus({preventScroll:true});
   }
   return { preview, show, close, download, original, outsideSelection };
 }

@@ -29,6 +29,9 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
   }
   mobile.addEventListener('change', placeStats);
   placeStats();
+  $('#rail .railhead h2').prepend(resultIcon('fold',20));
+  $('#clearFilters').after(button(resultIcon('plus',18),()=>$('#file').click(),
+    {id:'addApplication','aria-label':'신청서 또는 대조 자료 추가',title:'파일 추가'}));
   const listButton = $('#toggleList');
   function listOpen(open) {
     document.body.classList.toggle('list-open', open);
@@ -44,7 +47,15 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
       $('#rail').removeAttribute('aria-modal');
     }
   }
+  function compare(open) {
+    const toggle=$('#returnToTable');
+    document.body.classList.toggle('comparing',open);
+    toggle.setAttribute('aria-expanded',String(open));
+    toggle.textContent=open?'점검 결과로':'신청서 비교표';
+    $('#railTitle').textContent=open?'신청서 비교표':'신청서 목록';
+  }
   function select(d) {
+    compare(false);
     listOpen(false);
     choose(d);
     $('#detail').focus({ preventScroll: true });
@@ -90,11 +101,12 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
   }
   function mode(value) {
     office = value === 'office';
+    compare(false);
     document.body.classList.toggle('office', office);
     placeStats();
     for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === value));
     clear();
-    choose(current() || docs[0] || null);
+    choose(current() || docs[0] || null,true);
   }
   for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => {
     if (b.getAttribute('aria-pressed') !== 'true') mode(b.dataset.mode);
@@ -214,6 +226,7 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
     const school=el('b',{},name);
     const activity=el('span',{className:'fn'},x.name || '이름 미확인');
     if (table) {
+      if (x.district && !name.startsWith(x.district)) school.prepend(el('span',{className:'compactDistrict'},x.district+' · '));
       b.replaceChildren(school,activity,extra || '');
       const read=el('td',{},b);
       if (active) b.prepend(el('span',{className:'readingBadge'},'열람 중'));
@@ -234,7 +247,7 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
     const ids = new Set(docs.map((d) => d.id));
     selected.forEach((id) => { if (!ids.has(id)) selected.delete(id); });
     $('#num').textContent = list.length + '건';
-    $('#railTitle').textContent=office && !mobile.matches?'신청서 비교표':'신청서 목록';
+    $('#railTitle').textContent=document.body.classList.contains('comparing')?'신청서 비교표':'신청서 목록';
     countSelected(list);
     const table=office && !mobile.matches;
     const names=list.map(d=>fileNode(d,list,table));
@@ -255,8 +268,15 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
     if (!names.length) box.append(el('p', { className: 'none' }, '검색 결과가 없습니다.'));
     box.scrollTop = scroll;
   }
-  mobile.addEventListener('change',()=>{ if (docs.length) files(shown()); });
+  mobile.addEventListener('change',()=>{ compare(false); if (docs.length) files(shown()); });
   $('#returnToTable').onclick=()=>{
+    const open=!document.body.classList.contains('comparing');
+    compare(open);
+    if (!open) {
+      $('#detail').focus();
+      $('#detail').scrollIntoView({block:'start'});
+      return;
+    }
     const row=$('#files [aria-current="true"]');
     (row || $('#clearFilters')).focus({preventScroll:true});
     if (row) row.scrollIntoView({block:'nearest'});
@@ -327,21 +347,46 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
   }
   function gauge(d, t) {
     const x = d.res.info;
-    if (!t.target || !x.sem) return el('div', { className: 'gauge' }, '학년과 학기를 확인하면 기준 시수가 표시됩니다.');
+    const section=el('section',{className:'gauge'},el('h3',{},resultIcon('chart',22),'학기 시수',
+      button('학교별 현황',()=>{
+        if (mobile.matches) listOpen(true);
+        const panel=$('#board details');
+        panel.open=true;
+        panel.scrollIntoView({block:'center'});
+      },{className:'link'})));
+    if (!t.target || !x.sem) {
+      section.append(el('p',{className:'hint'},'학년과 학기를 확인하면 기준 시수가 표시됩니다.'));
+      return section;
+    }
     const total = t.total ?? x.hours;
-    const title = t.total == null ? '개별 시수' : t.docs.length > 1 ? '학기 합계' : '운영 시수';
-    const parts = t.docs.map((a) => a.res.info.hours).join(' + ');
-    return el('div', { className: 'gauge' },
-      el('div', { className: 'line' }, el('strong', {}, title + '　' + (t.total != null && t.docs.length > 1 ? parts + ' = ' : '') +
-        (total ?? '미확인') + ' / ' + t.target + '시간'), badge(t.text, t.level)),
-      bar(total || 0, t.target, t.level),
-      d.termSummary && d.termSummary.ready<d.termSummary.count && el('p',{className:'hint'},
-        '검토용 취합 가능 '+d.termSummary.ready+'/'+d.termSummary.count+'건 · 소계 '+d.termSummary.subtotal+'시간입니다. 제외 사유를 확인하세요.'),
-      t.total == null && el('p', { className: 'hint' }, '개별 시수를 표시했습니다. 학교와 같은 학기 신청서의 이름·시수를 확인하세요.'));
+    const docsHere = t.total==null ? [d] : t.docs;
+    const title = t.total==null ? '개별 시수' : t.docs.length>1 ? '학기 합계' : '운영 시수';
+    const currentList=shown();
+    const colors=['#2656eb','#64a9fb','#33bcb1','#806be4'];
+    const bars=el('div',{className:'termMeter','aria-hidden':'true'});
+    const parts=el('div',{className:'termParts'});
+    docsHere.forEach((a,j)=>{
+      const info=a.res.info;
+      const color=colors[j%colors.length];
+      if (info.hours) bars.append(el('span',{style:'background:'+color+';width:'+100*info.hours/Math.max(t.target,total)+'%'}));
+      const content=[el('i',{style:'background:'+color}),el('span',{},info.name || a.file,
+        !currentList.includes(a) && el('small',{},' · 필터 밖')),el('b',{},info.hours?info.hours+'시간':'미확인')];
+      parts.append(a!==d && currentList.includes(a) ?
+        button(content,()=>select(a),{className:'termPart',title:a.file+' 열기'}) :
+        el('div',{className:'termPart'},content));
+    });
+    section.append(el('div',{className:'meterValue'},el('strong',{},total ?? '미확인'),
+      el('span',{},'/ '+t.target+'시간'),badge(t.text,t.level)),bars,parts);
+    const sum=t.total!=null && t.docs.length>1 ? t.docs.map(a=>a.res.info.hours).join(' + ')+' = ' : '';
+    section.append(el('p',{className:'termFormula'},title+'　'+sum+(total??'미확인')+' / '+t.target+'시간'));
+    if (d.termSummary && d.termSummary.ready<d.termSummary.count) section.append(el('p',{className:'hint'},
+      '검토용 취합 가능 '+d.termSummary.ready+'/'+d.termSummary.count+'건 · 소계 '+d.termSummary.subtotal+'시간입니다. 제외 사유를 확인하세요.'));
+    if (t.total==null) section.append(el('p',{className:'hint'},'이 신청서의 개별 시수입니다. 학교와 같은 학기 신청서의 이름·시수를 확인하세요.'));
+    return section;
   }
   function refresh() {
     if (!docs.length) {
-      clear(); listOpen(false); selected.clear(); direct=false;
+      clear(); listOpen(false); compare(false); selected.clear(); direct=false;
       $('#selectionBar').hidden = $('#mobileSelection').hidden = $('#returnBar').hidden = true;
       $('#scopeList').replaceChildren();
       $('#reading').textContent='';

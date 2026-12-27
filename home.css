@@ -1,6 +1,6 @@
 /* 처음 접속했거나 검토 도중 로고를 눌러 첫 화면으로 돌아온 경우 */
 .has .entry { display:contents }
-.has :is(.folder,#fileFormats,#resumeReview,#quickGuide) { display:none }
+.has :is(.folder,#fileFormats,#resumeReview) { display:none }
 body:not(.has) {
   --blue:#2656eb; --main:var(--blue); --ink:#192746; --soft:#516480;
   --home-edge:max(7%, (100% - 1160px) / 2);
@@ -12,27 +12,27 @@ body:not(.has) :is(#intro,.reviewInfo,#recovery,#loading) { margin-inline:var(--
 body:not(.has) #recovery { margin-top:12px }
 body:not(.has) .reviewInfo #status:not(:empty) { margin-block:10px }
 body:not(.has) footer { border-top:1px solid #e6ebf4; background:#f9fbff; padding-top:18px }
-body:not(.has) .top {
+body .top {
   display:grid; grid-template-columns:1fr auto 1fr; gap:12px;
   padding:0 var(--home-edge); min-height:var(--head-height); border-color:#e6ebf4;
 }
-body:not(.has) .title { gap:11px; white-space:nowrap }
-body:not(.has) h1 { font-size:23px; letter-spacing:-.048em; font-weight:775 }
-body:not(.has) .year,body:not(.has) [data-qr] span { display:none }
-body:not(.has) .tools { gap:28px; color:#475574; justify-self:end }
-body:not(.has) .tools button {
+body .title { gap:11px; white-space:nowrap }
+body .title h1 { font-size:23px; letter-spacing:-.048em; font-weight:775 }
+body .year,body [data-qr] span { display:none }
+body .tools { gap:28px; color:#475574; justify-self:end }
+body .tools button {
   padding:0; border:0; min-width:38px; min-height:44px; font-size:15px;
   font-weight:570; gap:8px; background:transparent;
 }
-body:not(.has) .tools button:hover { text-decoration:underline; text-underline-offset:5px }
-body:not(.has) [data-qr] svg { width:21px; height:21px }
-body:not(.has) #modes { gap:4px; background:#eff3fa; border-radius:13px }
-body:not(.has) #modes button {
+body .tools button:hover { text-decoration:underline; text-underline-offset:5px }
+body [data-qr] svg { width:21px; height:21px }
+body #modes { gap:4px; background:#eff3fa; border-radius:13px }
+body #modes button {
   min-height:39px; padding:0 23px; font-size:16px;
   font-weight:620; border-radius:10px; color:#556580;
 }
-body:not(.has) #modes button:hover { color:#1949d4 }
-body:not(.has) #modes button[aria-pressed=true] {
+body #modes button:hover { color:#1949d4 }
+body #modes button[aria-pressed=true] {
   color:var(--blue); box-shadow:0 2px 7px #16306918; font-weight:735; background:white;
 }
 
@@ -108,10 +108,10 @@ body:not(.has) .drop.over { background:#1741c9; color:white }
 
 @media screen and (max-width:1160px) {
   body:not(.has) { --home-edge:4.5% }
-  body:not(.has) .title { gap:9px }
-  body:not(.has) h1 { font-size:21px }
-  body:not(.has) .tools { gap:16px }
-  body:not(.has) #modes button { padding-inline:16px }
+  body .title { gap:9px }
+  body .title h1 { font-size:21px }
+  body .tools { gap:16px }
+  body #modes button { padding-inline:16px }
   #modeIntro { font-size:17px }
   #fileFormats { gap:9px }
   .intro>div { padding:0 12px 0 18px; gap:12px }
@@ -120,10 +120,10 @@ body:not(.has) .drop.over { background:#1741c9; color:white }
   .intro h3 { font-size:18px }
 }
 @media screen and (max-width:980px) {
-  body:not(.has) .tools { gap:2px }
-  body:not(.has) .tools span { display:none }
-  body:not(.has) .tools button { min-width:44px }
-  body:not(.has) h1 { font-size:20px }
+  body .tools { gap:2px }
+  body .tools span { display:none }
+  body .tools button { min-width:44px }
+  body .title h1 { font-size:20px }
   body:not(.has) .entry { min-height:454px }
   body:not(.has) .drop,#resumeReview { padding-inline:20px }
   #fileFormats { font-size:13px }
@@ -134,10 +134,10 @@ body:not(.has) .drop.over { background:#1741c9; color:white }
 }
 @media screen and (max-width:830px) {
   body:not(.has) { --head-height:127px }
-  body:not(.has) .top { display:flex; flex-wrap:wrap; padding-block:10px 14px; gap:6px 0 }
-  body:not(.has) .brand { width:32px; height:32px }
-  body:not(.has) #modes { order:3; width:100% }
-  body:not(.has) #modes button { flex:1; font-size:15px; min-height:44px }
+  body .top { display:flex; flex-wrap:wrap; padding-block:10px 14px; gap:6px 0 }
+  body .brand { width:32px; height:32px }
+  body #modes { order:3; width:100% }
+  body #modes button { flex:1; font-size:15px; min-height:44px }
   body:not(.has) .entry {
     display:flex; flex-direction:column; justify-content:center; text-align:center;
     padding-block:34px 30px; min-height:0;
@@ -161,13 +161,13 @@ body:not(.has) .drop.over { background:#1741c9; color:white }
 }
 @media screen and (max-width:570px) {
   body:not(.has) { --head-height:119px }
-  body:not(.has) .top { padding:8px 4% 12px; row-gap:4px }
-  body:not(.has) .title { gap:6px; flex:0 0 auto }
-  body:not(.has) h1 { font-size:clamp(16px,4.45vw,20px) }
-  body:not(.has) .brand { width:28px; height:28px }
-  body:not(.has) .tools { gap:0 }
-  body:not(.has) .tools svg { display:block }
-  body:not(.has) #modes { padding:3px }
+  body .top { padding:8px 4% 12px; row-gap:4px }
+  body .title { gap:6px; flex:0 0 auto }
+  body .title h1 { font-size:clamp(16px,4.45vw,20px) }
+  body .brand { width:28px; height:28px }
+  body .tools { gap:0 }
+  body .tools svg { display:block }
+  body #modes { padding:3px }
   body:not(.has) .entry { padding-block:27px 23px }
   .eyebrow { font-size:14px }
   #modeIntro { font-size:16px; line-height:1.48 }
@@ -187,10 +187,10 @@ body:not(.has) .drop.over { background:#1741c9; color:white }
   .local { font-size:13px; min-height:64px; gap:6px; text-align:center }
 }
 @media screen and (max-width:380px) {
-  body:not(.has) .tools button { min-width:38px }
-  body:not(.has) .title { gap:4px }
-  body:not(.has) .brand { width:25px; height:25px }
-  body:not(.has) h1 { font-size:15px }
+  body .tools button { min-width:38px }
+  body .title { gap:4px }
+  body .brand { width:25px; height:25px }
+  body .title h1 { font-size:15px }
   body:not(.has) .drop,#resumeReview { font-size:15px; gap:6px }
   body:not(.has) .entry { padding-block:22px }
   #modeTitle { font-size:9vw }
@@ -199,7 +199,7 @@ body:not(.has) .drop.over { background:#1741c9; color:white }
   .local { letter-spacing:-.04em }
 }
 @media screen and (max-width:335px) {
-  body:not(.has) .tools button { min-width:34px }
+  body .tools button { min-width:34px }
   #resumeBar { font-size:14px; column-gap:8px }
   #clearReview { padding-inline:8px }
 }

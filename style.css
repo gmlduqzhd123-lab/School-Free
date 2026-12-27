@@ -58,12 +58,6 @@ footer a { white-space:nowrap }
 .has .drop { flex:none; border:1px solid #c3d2de; border-radius:8px; padding:6px 14px; min-height:39px; color:var(--main); font-size:.93rem; font-weight:700 }
 .has .drop:hover,.has .drop.over { background:#f1fbf8; border-color:var(--main) }
 .has .drop svg { width:17px; height:17px }
-.has .top { background:var(--navy); color:#fff; padding-block:10px }
-.has .year { background:#ffffff1c; color:#daf5ef }
-.has .brand { background:#ffffff13; border-radius:9px }
-.has #modes { background:#0c2842 }
-.has #modes button { color:#cbdbe6 }
-.has #modes button[aria-pressed=true] { color:#16374e }
 #actions { flex:1; gap:8px }
 #reset { color:var(--soft); background:transparent; border-color:transparent; font-weight:500 }
 .exports { margin-left:auto; gap:8px }
@@ -229,7 +223,7 @@ dialog p { margin:6px 0 }
 @media screen and (max-width:1250px) {
   #detail { grid-template-columns:minmax(0,1fr) }
   #reviewPane { position:static; max-height:none }
-  #showOpinion { display:none }
+
   .work { grid-template-columns:233px minmax(0,1fr) }
   .narrow { display:block!important }
   #side { background:white; display:none; position:fixed; z-index:10; top:0; right:0; bottom:0; max-height:100dvh; width:min(465px,100%); border-radius:0; box-shadow:-20px 0 80px #0b284831 }
@@ -526,7 +520,7 @@ body:not(.has) #selectionBar { display:none }
   .noteField input { width:100% }
 }
 @media screen and (max-width:760px) {
-  .has .top { padding-block:6px }
+
   .has main { padding-top:8px }
   #rail #metrics { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); overflow:visible }
   #rail .metric,.office .metric { min-width:0; min-height:44px; padding:4px 2px; white-space:normal; font-size:.74rem; line-height:1.3 }
@@ -577,20 +571,6 @@ body:not(.has) #selectionBar { display:none }
   #rail .metric:first-child { grid-row:span 2; flex-direction:column }
 }
 
-/* 신청서 한 건의 본문과 점검 항목 목록 */
-#reviewSwitch { gap:4px; margin:0; padding:12px; border-bottom:1px solid var(--line) }
-#reviewSwitch button { flex:1 0 auto; min-height:38px; padding:5px }
-#reviewSwitch button[aria-pressed=true] { background:var(--main); border-color:var(--main) }
-#issueIndex { padding:0 12px 12px; overflow-y:auto; border-radius:0 0 12px 12px }
-#issueIndex .subTabs { margin:12px 0 8px; gap:5px }
-.subTabs button { font-size:.81rem; padding:4px 7px }
-.issueSort { margin:6px 0 12px }
-.issueGroup { margin-top:6px }
-.issueGroup summary { font-size:.84rem; font-weight:600; padding:8px; background:#eff4f8; border-radius:6px }
-button.issueLine { display:flex; gap:9px; width:100%; padding:12px 9px; border:1px solid transparent; border-bottom-color:#e1e9ef; border-radius:0; text-align:left; white-space:normal; line-height:1.5; font-weight:400 }
-.issueLine[aria-current=true] { background:#edf8f4; box-shadow:inset 3px 0 var(--main); color:var(--main); border-radius:6px }
-.issueNo { font-size:.85rem; font-weight:600; color:var(--soft) }
-.issueMeta { display:flex; align-items:center; gap:8px; margin-top:6px }
 .ownHours { font-size:.92rem; padding-right:5px }
 .reviewFlags .tag { padding:5px 9px; font-size:.85rem }
 .noteField summary { padding:9px 0; min-height:38px }
@@ -600,7 +580,7 @@ button.issueLine { display:flex; gap:9px; width:100%; padding:12px 9px; border:1
 .notes .act label { cursor:pointer }
 #reviewMain:focus { outline:none }
 @media screen and (min-width:1251px) {
-  #reviewPane:not(.showOpinion) #side, #reviewPane.showOpinion #issueIndex { display:none }
+  #reviewPane:not(.showOpinion) { display:none }
   .spotNav button.indexJump { display:none }
   #side textarea { min-height:240px; height:calc(100dvh - 380px) }
 }
@@ -737,7 +717,7 @@ button.issueLine { display:flex; gap:9px; width:100%; padding:12px 9px; border:1
 #side textarea { font-size:1rem }
 #reviewMain .head h2 { font-size:1.4rem }
 :focus-visible { outline:3px solid #1676bc; outline-offset:2px }
-.has .top :focus-visible { outline-color:#8fe8d7 }
+
 :where(.issueLine,.file,.metric):focus-visible { outline-offset:-3px }
 @media screen and (max-width:760px) {
   .has .actionbar .drop,#moreTools:not([hidden]),.has #actions button,.tools button,#modes button,
@@ -753,9 +733,9 @@ button.issueLine { display:flex; gap:9px; width:100%; padding:12px 9px; border:1
   #rail #metrics .metric { gap:4px; min-height:44px }
 }
 @media screen and (max-width:360px) {
-  .has .top { gap:4px 1px }
+
   .title { gap:5px }
-  .title h1 { font-size:.9rem }
+
   .tools { gap:0 }
   .tools button { padding-inline:2px }
   .brand { width:27px; height:27px }

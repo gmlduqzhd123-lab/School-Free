@@ -91,6 +91,12 @@
       if (d.schoolBlank) fix(A1, 'school', '학교 이름이 ‘○○초등학교’로 남아 있습니다', '', S1, BASIS.form1, '학교 이름을 적습니다.');
       if (!d.date) chk(A1, 'date', '작성 날짜를 찾지 못했습니다', '', S1, BASIS.form1, '날짜가 있는지 확인합니다.');
       else if (!d.date.y || !d.date.m || !d.date.d) fix(A1, 'date', '작성 날짜가 비어 있습니다', `“${d.date.text}”`, S1, BASIS.form1, '연월일을 적습니다.');
+      else {
+        const { y, m, d: day } = d.date;
+        const dt = new Date(+y, +m - 1, +day);
+        if (dt.getFullYear() !== +y || dt.getMonth() !== +m - 1 || dt.getDate() !== +day)
+          fix(A1, 'date', '실제 달력에 없는 작성 날짜입니다', d.date.text, S1, BASIS.form1, '작성 날짜를 확인하세요.');
+      }
       if (course) {
         if (!F.establishment) chk(A1, 'establishment', '설립 구분을 확인해 주세요', '', S1, courseBasis, '국립·공립·사립·기관 중 해당하는 구분에 표시합니다.');
         if (!F.english) chk(A1, 'english', '영문 과목명을 확인해 주세요', '', S1, courseBasis, '신청서에 영문명을 기입했는지 확인합니다.');
@@ -353,12 +359,12 @@
       // 서식1과 비교
       if (B) {
         const acts = core.filter((r) => r.kind === 'activity' && (r.vals[B.grade].h1 || r.vals[B.grade].h2));
-        const me = acts.find((r) => name && same(r.name.replace(/\(.*?\)|\d$/g, ''), name.replace(/\(.*?\)|\d$/g, ''))) || (acts.length === 1 ? acts[0] : null);
+        const me = acts.find((r) => name && same(r.name, name)) || (acts.length === 1 ? acts[0] : null);
         if (!acts.length) fix(A, 'noact', `편성표의 ${B.grade}학년에 학교자율시간이 편성되어 있지 않습니다`, '', SCH, BASIS.self, term + '과 시수를 편성표에 넣습니다.');
         else if (!me) chk(A, 'actname', `편성표에서 “${name}”을 찾지 못했습니다`, `편성표의 ${term} 목록: ${acts.map((r) => r.name).join(', ')}`, SCH, BASIS.self, '활동명을 맞춥니다.');
         else {
           const v = me.vals[B.grade];
-          if (name && !same(me.name.replace(/\(.*?\)|\d$/g, ''), name.replace(/\(.*?\)|\d$/g, ''))) chk(A, 'actname', '편성표의 ' + term + '명이 신청서와 다릅니다', `편성표: “${me.name}” / 신청서: “${name}”`, SCH, BASIS.self, '활동명을 맞춥니다.');
+          if (name && !same(me.name, name)) chk(A, 'actname', '편성표의 ' + term + '명이 신청서와 다릅니다', `편성표: “${me.name}” / 신청서: “${name}”`, SCH, BASIS.self, '활동명을 맞춥니다.');
           if (sem) {
             const h = v['h' + sem] || 0, o = v['h' + (3 - sem)] || 0;
             if (!h && o) fix(A, 'actsem', `편성표에는 ${3 - sem}학기에 편성되어 있습니다`, `신청서: ${sem}학기`, SCH, BASIS.self, '운영 학기를 맞춥니다.');
@@ -453,7 +459,7 @@
   /* 지난 파일의 지적과 새 파일의 지적을 비교한다. 새 파일에서 그 부분을 읽지 못했으면 고쳐진 것으로 보지 않는다. */
   const MANY = new Set('cell rowsum diffsum colsum grand bandsum range over elevel esame ecopy emethod ewhen esem ehow elesson enocode stdtext stdmix stdend nocontent notopic samecontent rev dupcode code nog'.split(' '));
   function compare(prev, now) {
-    const todo = (l) => l.filter((i) => ['fix', 'check', 'unread', 'hold'].includes(i.level) && i.area !== '여러 신청서 비교');
+    const todo = (l) => l.filter((i) => ['fix', 'check', 'unread', 'hold'].includes(i.level) && i.area !== '여러 신청서 비교' && i.id !== 'blocking');
     // 학년과 성취기준 번호는 남기고, 바뀔 수 있는 숫자만 지운 이름
     const nameOf = (i) => i.id + '|' + (i.id === 'cell' ? i.title.replace(/ \d+ → \d+$/, '') : i.title.replace(/\[[^\]]*\]|\d학년|\d학기|\d+/g, (m) => (/^\d+$/.test(m) ? '#' : m)).replace(/#(, #)+/g, '#'));
     const parts = (i) => [i, ...(i.kids || [])];
@@ -463,7 +469,14 @@
     };
     const P = todo(prev), N = todo(now), blind = new Set(N.filter((i) => i.level === 'unread').map((i) => i.area));
     const left = N.filter((n) => P.some((p) => same(p, n))), gone = P.filter((p) => !N.some((n) => same(p, n)));
-    const unknown = gone.filter((p) => p.level !== 'unread' && blind.has(p.area));
+    const unknown = gone.filter((p) => {
+      if (p.area === '엑셀 대조') {
+        const prefix = p.id.startsWith('summary') ? 'summary' : 'plan';
+        return !now.some(i => i.area === p.area && i.id.startsWith(prefix) && i.level === 'pass' && i.where === p.where);
+      }
+      if (p.area === '자료 대조' || p.area === '취합') return true;
+      return p.level !== 'unread' && blind.has(p.area);
+    });
     return { fixed: gone.filter((p) => !unknown.includes(p)), unknown, left, was: P.length - gone.length, added: N.filter((n) => !left.includes(n)) };
   }
 

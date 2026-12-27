@@ -393,3 +393,111 @@ dialog p { margin:6px 0 }
   .office .metric b { font-size:.92rem }
   .office .metric:nth-child(3n) { border-right:0 }
 }
+
+/* 검토 흐름과 문서 출력 */
+.sessionLine,#loading,.listTools,.guide { display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px }
+.sessionLine { color:var(--soft); font-size:.8rem; margin-top:5px }
+.sessionLine button.link,#toggleFilters { min-height:26px; font-size:.8rem; background:none }
+#loading { padding:12px; background:white; border-radius:9px; margin-top:8px }
+#loading progress { max-width:100%; accent-color:var(--main) }
+#loading span { flex:1 1 140px }
+#rail { overflow:auto; overscroll-behavior:contain }
+.listTools { justify-content:space-between; gap:4px; margin:3px 0 }
+.listTools select { width:auto; padding:3px 5px; font-size:.82rem; min-height:32px }
+#closeList { display:none }
+.schoolGroup { position:sticky; top:0; padding:6px 10px; font-size:.85rem; background:#e7eff5; border-radius:5px }
+.guide { position:sticky; top:0; z-index:2; justify-content:space-evenly; gap:1px; background:#edf5f6; border-radius:8px; margin:10px 0; box-shadow:0 2px 2px #1c355506 }
+.guide button.link { background:transparent; font-size:.8rem; line-height:1.35; min-height:35px; padding:3px 6px }
+.guide button.link:hover { background:#d3eae6 }
+#detail :is(input,button,summary,.item) { scroll-margin-block-start:65px }
+details.area>summary { list-style-position:inside; padding:6px 2px 8px; font-weight:700; border-bottom:2px solid var(--line); font-size:1rem }
+.changes,.boardTotals { padding:10px 12px; font-size:.86rem; margin:8px 0; border-radius:7px; background:#edf7f4; color:#26594f }
+.changes .row { justify-content:space-between }
+.bundle { gap:6px; padding:6px 0 12px }
+input:is([type=number],[type=date],[type=password]) { display:block; min-width:0; width:100%; min-height:39px; background:white; padding:6px 9px; border:1px solid #bdcdd8; border-radius:7px }
+.auditTrail { font-size:.81rem; max-height:160px; overflow:auto; padding-left:26px; margin-block:6px }
+.auditTrail:empty { display:none }
+.matrixRow { display:grid; grid-template-columns:1.2fr repeat(4,minmax(0,1fr)); align-items:center; padding-block:9px; border-bottom:1px solid var(--line); gap:6px; font-size:.8rem }
+.matrixRow button { text-align:left }
+.matrixRow b,.cell { display:block; margin-top:3px }
+.cell { padding:4px 7px; border-radius:5px; font-variant-numeric:tabular-nums; background:var(--bg); color:var(--soft) }
+.cell.hold { background:var(--holdbg); color:var(--hold) }
+.cell.pass { background:var(--passbg); color:var(--pass) }
+.cell.check { background:var(--checkbg); color:var(--check) }
+.term { flex-wrap:wrap }
+.term small { color:var(--soft); flex-basis:100% }
+.raw .matched { border-inline-start:3px solid #309988; background:#f4faf9 }
+.raw mark { background:#ffe291; border-radius:3px }
+#phrases { text-align:left; font-size:.82rem; align-self:flex-start }
+.phrases p { flex:1 1 110px }
+.phrases .row { border-bottom:1px solid var(--line); padding:6px 0 }
+.phrases+textarea { margin:12px 0 }
+.letter pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; margin:0 }
+details.letter { margin-top:8px; border:1px solid var(--line); font-size:.9rem; border-radius:9px }
+.letter summary { background:#eef5f8; padding:10px 12px; border-radius:8px; font-weight:600 }
+details.letter pre { padding:16px }
+.official { margin-top:12px; font-size:.9rem }
+.official ul { max-height:145px; overflow:auto }
+.official input { min-width:0 }
+#modal select { margin-top:4px }
+#modal .modalActions { position:sticky; bottom:0; background:white; z-index:2; padding-bottom:5px }
+#modal button { white-space:normal }
+@media screen and (min-width:761px) and (max-width:1140px) {
+  #actions button,.exports button { padding:6px 9px; font-size:.83rem }
+  #actions,.exports { gap:5px }
+}
+@media screen and (max-width:1250px) {
+  .op-open { overflow:hidden }
+  #side .ohead { position:sticky; top:-17px; padding:6px 0; background:white; z-index:1 }
+  .opinion textarea { height:auto; min-height:46dvh }
+}
+@media screen and (max-width:760px) {
+  .matrixRow { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .matrixRow>button { grid-column:1/-1 }
+  #closeList { display:block; min-height:40px; padding-inline:9px }
+  .list-open #rail { inset:0 0 max(64px,calc(54px + env(safe-area-inset-bottom))); gap:3px }
+  .list-open #files { flex:1; min-height:88px }
+  .list-open #filters { flex:none }
+  .list-open .railhead { flex:none }
+  .list-open #mobilebar button:not(#toggleList) { visibility:hidden }
+  #rail .link { min-height:36px }
+  #side .ohead { top:-13px }
+  #side .ohead button { min-height:39px }
+  .guide button.link { flex:1; padding:5px 1px; min-height:40px; font-size:.78rem }
+  .guide { gap:4px }
+  #modal .scroll,#evidence .scroll { max-height:42dvh }
+  .scroll table,.scroll tbody,.scroll tr { display:block }
+  .scroll table thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+  .scroll table tr { padding:7px 10px; background:#f5f8fb; border-radius:8px; margin-bottom:8px }
+  .scroll table tr td { display:grid; grid-template-columns:minmax(68px,30%) 1fr; gap:8px; min-width:0; padding:5px 1px; white-space:normal; font-size:.85rem; border:none }
+  .scroll td::before { content:attr(data-label); color:var(--soft); font-weight:600 }
+  .scroll table tr td:last-child { min-width:0 }
+  .sessionLine { gap:3px 9px; font-size:.76rem }
+  .sessionLine .link { min-height:31px }
+  .fields input:is([type=date],[type=number]),#modal input,#filters input[type=search] { font-size:1rem }
+}
+@media screen and (max-height:490px) {
+  .guide { position:static }
+  .list-open #rail { padding:5px 12px }
+  .list-open #files { min-height:120px; overflow:visible }
+  .list-open .railhead { position:sticky; top:-5px; z-index:2; background:white }
+  #side .ohead { padding:0; top:0 }
+  #side { padding-top:5px }
+  #side textarea { min-height:150px }
+  #modal .modalActions { position:static }
+}
+@media print {
+  #printReport article.letter { break-inside:auto }
+  #printReport article.letter+.letter { break-before:page }
+  .letter pre { font:11pt/1.6 "Malgun Gothic",sans-serif }
+}
+#recovery { background:#edf8f4; border:1px solid #b0d8cc; border-radius:10px; padding:10px 12px; margin:0 0 12px; color:#25594f; font-size:.89rem }
+#recoveryText { flex:1 1 180px }
+.runtime { margin-bottom:6px }
+.runtime .link { background:transparent; font-size:.8rem }
+.diagnostics { font-size:.88rem; background:#eff5fa; padding:12px; white-space:pre-wrap }
+#modal .fields { margin:15px 0 }
+#modal input[type=password] { font-size:1rem }
+#vault { color:var(--main) }
+#opState { display:flex; gap:5px; flex-wrap:wrap }
+#detail .changes .row span { min-width:0 }

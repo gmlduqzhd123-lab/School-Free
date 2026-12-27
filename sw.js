@@ -1,9 +1,10 @@
 // 앱 화면 파일만 저장해 인터넷이 없어도 열리게 한다. 넣은 신청서는 여기를 거치지 않고, 저장되지도 않는다.
 // 같은 주소의 다른 앱과 캐시 저장소를 같이 쓰므로 내 접두어 캐시만 지운다.
-const CACHE = 'school-free-v5';
+const CACHE = 'school-free-v6';
 const CACHE_PREFIX = 'school-free-v';
-const CORE = ['./', './index.html', './style.css', './js/reader.js', './js/extract.js', './js/rules.js', './js/app.js', './js/policy.js', './js/schools.js', './js/xlsx.js', './js/sheets.js', './js/review.js', './js/flow.js', './js/records.js', './js/reports.js', './js/desk.js',
-  './manifest.webmanifest', './ys-install.js', './ys-qr.js', './qr.svg', './icons/icon-192.png'];
+const CORE = ['./', './index.html', './style.css', './js/reader.js', './js/extract.js', './js/rules.js', './js/app.js', './js/policy.js', './js/schools.js', './js/xlsx.js', './js/sheets.js', './js/review.js', './js/flow.js', './js/records.js', './js/templates.js', './js/vault.js', './js/letters.js', './js/reports.js', './js/desk.js',
+  './manifest.webmanifest', './ys-install.js', './ys-qr.js', './qr.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
+  './icons/favicon-32.png', './icons/apple-touch-icon.png'];
 // 새 버전에 이전 버전의 HTTP 캐시가 섞이면 오프라인에서 화면과 버튼 동작이 어긋난다.
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE)
   .then((c) => c.addAll(CORE.map((path) => new Request(path, { cache: 'reload' }))))
@@ -16,6 +17,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
   const key = url.origin + url.pathname;
+  if (!CORE.some(path=>new URL(path,self.registration.scope).href===key)) return;
   e.respondWith(fetch(req).then((res) => {
     if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(key, copy))); }
     return res;

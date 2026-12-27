@@ -24,7 +24,7 @@
     '학교 확인 필요': needsSchool, '판정 보류': blocked, '수정 필요': (d) => has(d, 'fix'),
     '확인 필요': (d) => has(d, 'check'), '읽지 못함': (d) => has(d, 'unread'),
     '직접 확인': (d) => state(d)[1] === 'human',
-    '취합 가능': (d) => Sheets.readiness(d).ready, '취합 제외': (d) => !Sheets.readiness(d).ready,
+    '제출 준비 완료': (d) => Sheets.readiness(d).submit, '취합 가능': (d) => Sheets.readiness(d).ready, '취합 제외': (d) => !Sheets.readiness(d).ready,
     ...Object.fromEntries(['검토 중', '자료 보완 요청', '재검토', '검토 완료'].map((s) => [s, (d) => progress(d) === s])),
   };
   function visible(docs, filters) {
@@ -33,7 +33,7 @@
       const x = d.res.info;
       return (!filters.district || x.district === filters.district) &&
         (!filters.grade || x.grade === Number(filters.grade)) &&
-        (!query || Extract.nos([x.school, d.file, x.name, x.district].join(' ')).toLowerCase().includes(query)) &&
+        (!query || Extract.nos([x.school, d.file, x.name, x.district, d.over.reviewer].join(' ')).toLowerCase().includes(query)) &&
         (!filters.status || tests[filters.status](d));
     });
   }
@@ -56,7 +56,9 @@
     const docs = list.filter((d) => d.res.info.grade === grade && d.res.info.sem === sem);
     if (!docs.length) return { target, total: null, text: '자료 없음', level: 'empty', docs };
     const first = docs[0];
-    const valid = !!target && sem && !needsSchool(first) && docs.every((d) =>
+    const uncertain = Policy.repeated(docs.map(d => d.res.info)) ||
+      docs.some(d => d.items.some(i => ['xname','courseDup','duplicate','xsum','split'].includes(i.id) && ['hold','fix'].includes(i.level)));
+    const valid = !uncertain && !!target && sem && !needsSchool(first) && docs.every((d) =>
       key(d) === key(first) && Policy.hasName(d.res.info.name) && d.res.info.hours > 0);
     if (!valid) return { target, total: null, text: '합계 보류', level: 'hold', docs };
     const total = docs.reduce((a, d) => a + d.res.info.hours, 0), delta = total - target;
@@ -64,5 +66,38 @@
     const text = delta ? Math.abs(delta) + '시간 ' + (delta > 0 ? '초과' : '부족') : limits ? '개설 조건 확인' : '시수 충족';
     return { target, total, text, level: delta || limits ? 'check' : 'pass', docs };
   }
-  return { key, has, progress, needsSchool, blocked, state, tests, visible, scope, groups, term };
+  function totals(list) {
+    const schools = new Set(), result = { forms:list.length, activities:0, courses:0, held:0, done:0, ready:0, submit:0, requested:0 };
+    for (const d of list) {
+      if (!needsSchool(d)) schools.add(key(d));
+      result[d.res.info.kind === 'activity' ? 'activities' : 'courses']++;
+      const r=Sheets.readiness(d);
+      if (blocked(d)) result.held++;
+      else if (progress(d)==='검토 완료') result.done++;
+      if (progress(d)==='자료 보완 요청') result.requested++;
+      if (r.ready) result.ready++;
+      if (r.submit) result.submit++;
+    }
+    return {...result, schools:schools.size};
+  }
+  function summary(list) {
+    const t = totals(list);
+    return `확인된 학교 ${t.schools}곳 · 활동 ${t.activities}건 · 과목 ${t.courses}건 · 보류 ${t.held}건 · 보완 요청 ${t.requested}건 · 검토 완료 ${t.done}/${t.forms}건 · 취합 가능 ${t.ready}건 · 제출 준비 완료 ${t.submit}건`;
+  }
+  function full(all, group) {
+    const school = key(group[0]);
+    return school ? all.filter(d=>key(d)===school) : group;
+  }
+  function scopedTerm(group, fullGroup, grade, sem) {
+    const t = term(fullGroup,grade,sem);
+    const members = t.docs.filter(d=>group.includes(d));
+    if (members.length === t.docs.length) return {...t, note:''};
+    const subtotal = t.total == null ? '보류' : members.reduce((sum,d)=>sum+d.res.info.hours,0)+'시간';
+    return {...t,note:`범위 안 ${members.length}건 · 소계 ${subtotal} / 범위 밖 ${t.docs.length-members.length}건`};
+  }
+  function assignee(d) {
+    const o=d.over;
+    return [o.reviewer || '미배정',o.reviewDate,o.round && o.round+'차'].filter(Boolean).join(' · ');
+  }
+  return { totals, summary, full, scopedTerm, assignee, key, has, progress, needsSchool, blocked, state, tests, visible, scope, groups, term };
 });

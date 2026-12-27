@@ -159,13 +159,14 @@
     }
     return {
       names: Object.keys(files),
-      async text(name, limit) {
+      async text(name, limit) { return new TextDecoder().decode(await this.bytes(name, limit)); },
+      async bytes(name, limit) {
         const f = files[name], s = f.at + 30 + v.getUint16(f.at + 26, true) + v.getUint16(f.at + 28, true);
         if (limit && f.length > limit) throw new ReadError('문서의 크기가 너무 큽니다.');
         const raw = b.subarray(s, s + f.size);
         const data = f.method === 8 ? await inflateRaw(raw, limit) : raw;
         if (limit && (data.length !== f.length || ![0, 8].includes(f.method))) throw new ReadError('압축 문서가 손상되었습니다.');
-        return new TextDecoder().decode(data);
+        return data;
       },
     };
   }

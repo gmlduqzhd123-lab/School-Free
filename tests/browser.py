@@ -59,6 +59,7 @@ def plan(path):
 
 def run(page, tmp):
     page.set_default_timeout(4000)
+    page.on('dialog', lambda dialog: dialog.accept())
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto(sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:3000/')
@@ -118,6 +119,9 @@ def run(page, tmp):
     select('교육지원청', '나주')
     expect(detail).to_contain_text('다른 신청서와 같습니다')
     expect(page.locator('#scope')).to_be_visible()
+    tab('판정 보류')
+    expect(detail).to_contain_text('중복 후보')
+    edit('활동명', '바다 탐구')
     tab('통과')
     expect(detail).to_contain_text('더하면 29시간')
     edit('운영 학년도', '2026')
@@ -173,10 +177,8 @@ def run(page, tmp):
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     load(a)
     expect(files).to_have_count(1)
-    expect(page.locator('#status')).to_contain_text('의견을 이어받았습니다')
-    page.get_by_role('button', name='되돌리기').click()
+    expect(page.locator('#status')).to_contain_text('동일 원본')
     expect(detail.get_by_label('설립 구분', exact=True)).to_have_value('공립')
-    page.on('dialog', lambda dialog: dialog.accept())
     detail.get_by_role('button', name='4행의 취합 정보 가져오기').click()
     edit('학교', '여수동초등학교')
     tab('통과')

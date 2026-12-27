@@ -23,7 +23,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <header class="top">
@@ -51,6 +51,10 @@
     <button type="button" id="resumeReview" class="main">검토 이어가기</button>
     <button type="button" id="clearReview">모두 비우기</button>
   </div>
+  <div class="row" id="recovery" hidden>
+    <span id="recoveryText"></span>
+    <button type="button" id="recoveryManage">복원·삭제</button>
+  </div>
   <div class="actionbar">
     <label id="drop" class="drop" for="file">
       <input id="file" type="file" accept=".hwp,.hwpx,.xlsx" multiple>
@@ -72,6 +76,7 @@
       <button id="save" type="button">기록 저장</button>
       <button id="restore" type="button">기록 불러오기</button>
       <input id="recordFile" type="file" accept=".json" hidden>
+      <button type="button" id="letters">학교별 문서 출력</button>
       <button type="button" id="reset">모두 비우기</button>
       <div class="exports">
         <button id="meeting" type="button">협의회 종합표</button>
@@ -80,14 +85,23 @@
       </div>
     </div>
   </div>
+  <div id="loading" class="row" hidden>
+    <progress id="loadProgress"></progress><span id="loadName"></span>
+    <button id="cancelLoad" type="button">읽기 중단</button>
+  </div>
+  <div class="sessionLine" id="sessionLine" hidden>
+    <span id="saveState" role="status"></span>
+    <button type="button" id="vault" class="link">임시 저장 설정</button>
+    <button type="button" id="history" class="link" hidden>최근 작업</button>
+  </div>
   <div id="status" class="status" role="status" aria-live="polite"></div>
   <div id="notice" role="status" aria-live="polite"></div>
   <div id="intro">
-    <p class="local"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v7q0 6 8 10 8-4 8-10V5zM8 11l3 3 5-5"/></svg>선택한 파일은 이 기기에서만 읽습니다. 검토 기록은 직접 저장할 수 있습니다.</p>
+    <p class="local"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v7q0 6 8 10 8-4 8-10V5zM8 11l3 3 5-5"/></svg>선택한 파일은 이 기기에서만 읽습니다. 검토 기록은 직접 저장하거나 암호화 임시 저장을 켤 수 있습니다.</p>
     <section class="intro" aria-label="점검 순서">
       <div><span>01</span><h3>신청서 확인</h3><p>학교명, 관할과 운영 학년도를 확인하세요. 미확인 파일은 따로 점검합니다.</p></div>
       <div><span>02</span><h3>시수 대조</h3><p>참고1·2 편성표나 붙임3·4 취합표를 연결해 학기별 시수를 비교하세요.</p></div>
-      <div><span>03</span><h3>의견서와 취합</h3><p>검토 의견을 정리하고 대상 학교를 확인한 뒤 검토용 엑셀을 받으세요.</p></div>
+      <div><span>03</span><h3>의견서와 취합</h3><p>검토 의견을 정리하고 대상 학교를 확인한 뒤 검토용 엑셀 또는 학교별 공식 양식을 받으세요.</p></div>
     </section>
     <p class="resume">이어서 검토하려면 원본을 먼저 선택한 뒤 ‘기록 불러오기’를 누르세요.</p>
   </div>
@@ -96,14 +110,17 @@
   <datalist id="schoolNames"></datalist>
   <div id="work" class="work" hidden>
     <nav id="rail" aria-label="신청서 탐색">
-      <div class="railhead"><h2>신청서 목록 <span id="num"></span></h2><button id="clearFilters" type="button" class="link">필터 초기화</button></div>
+      <div class="railhead"><h2>신청서 목록 <span id="num"></span></h2><button id="clearFilters" type="button" class="link">필터 초기화</button><button id="closeList" type="button" class="link">닫기</button></div>
+      <div class="listTools"><button id="toggleFilters" class="link" aria-expanded="true" aria-controls="filters" type="button">필터 접기</button>
+        <select id="sort" aria-label="목록 정렬"><option value="">추가 순</option><option value="school">학교·학년 순</option><option value="state">보류 우선</option></select>
+      </div>
       <div id="filters">
-        <input type="search" id="search" placeholder="학교명·파일명·활동명 검색" aria-label="신청서 검색" autocomplete="off">
+        <input type="search" id="search" placeholder="학교·활동·파일·담당자 검색" aria-label="신청서 검색" autocomplete="off">
         <div class="twins"><select id="district" aria-label="관할 필터"><option value="">전체 관할</option></select><select id="grade" aria-label="학년 필터"><option value="">전체 학년</option></select></div>
         <select id="progress" aria-label="상태 필터"><option value="">전체 상태</option></select>
         <div id="bulk"><label><input type="checkbox" id="selectAll"> 목록 전체 선택</label><span id="selectedCount"></span></div>
       </div>
-      <div id="files" class="files"></div>
+      <div id="files" class="files" tabindex="0" aria-label="신청서 선택"></div>
     </nav>
     <section id="detail" class="detail" aria-label="점검 결과" tabindex="-1"></section>
     <aside id="side" class="opinion" aria-label="검토 의견서">
@@ -116,6 +133,7 @@
       <div id="opState"></div>
       <div id="scope" class="order" role="group" aria-label="의견서 범위" hidden></div>
       <p class="hint">‘의견서에 넣기’로 고른 항목이 모입니다. 여기서 바로 고쳐 쓸 수 있습니다.</p>
+      <button type="button" class="link" id="phrases">＋ 자주 쓰는 문구</button>
       <p id="oldpart" class="hint stale" hidden></p>
       <p id="edited" class="hint" hidden><span id="editedText"></span><button type="button" id="regen" class="link">처음부터 다시 만들기</button></p>
       <textarea id="opinion" spellcheck="false" aria-label="검토 의견서 내용"></textarea>
@@ -131,23 +149,26 @@
   <section id="printReport"></section>
   <pre id="paper" class="paper" aria-hidden="true"></pre>
 </main>
-<footer>점검 결과는 참고 자료입니다. 최종 판단은 검토자가 합니다.<br>© 2026 엽쌤. All rights reserved. · <a href="https://gmlduqzhd123-lab.github.io/YScode/">엽쌤의 다른 앱 보기 →</a></footer>
+<footer><div class="runtime"><span id="runtime"></span> <button type="button" id="diagnostic" class="link">진단 정보</button></div>점검 결과는 참고 자료입니다. 최종 판단은 검토자가 합니다.<br>© 2026 엽쌤. All rights reserved. · <a href="https://gmlduqzhd123-lab.github.io/YScode/">엽쌤의 다른 앱 보기 →</a></footer>
 
-<script src="js/reader.js?v=8"></script>
-<script src="js/extract.js?v=8"></script>
-<script src="js/schools.js?v=8"></script>
-<script src="js/policy.js?v=8"></script>
-<script src="js/rules.js?v=8"></script>
-<script src="js/xlsx.js?v=8"></script>
-<script src="js/sheets.js?v=8"></script>
-<script src="js/flow.js?v=8"></script>
-<script src="js/records.js?v=8"></script>
-<script src="js/reports.js?v=8"></script>
-<script src="js/desk.js?v=8"></script>
-<script src="js/review.js?v=8"></script>
-<script src="js/app.js?v=8"></script>
-<script src="ys-install.js?v=8"></script>
-<script src="ys-qr.js?v=8"></script>
+<script src="js/reader.js?v=9"></script>
+<script src="js/extract.js?v=9"></script>
+<script src="js/schools.js?v=9"></script>
+<script src="js/policy.js?v=9"></script>
+<script src="js/rules.js?v=9"></script>
+<script src="js/xlsx.js?v=9"></script>
+<script src="js/sheets.js?v=9"></script>
+<script src="js/flow.js?v=9"></script>
+<script src="js/records.js?v=9"></script>
+<script src="js/templates.js?v=9"></script>
+<script src="js/vault.js?v=9"></script>
+<script src="js/letters.js?v=9"></script>
+<script src="js/reports.js?v=9"></script>
+<script src="js/desk.js?v=9"></script>
+<script src="js/review.js?v=9"></script>
+<script src="js/app.js?v=9"></script>
+<script src="ys-install.js?v=9"></script>
+<script src="ys-qr.js?v=9"></script>
 <script>
 // 파일을 더블클릭해 연 때(file:)에는 등록하지 않는다
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});

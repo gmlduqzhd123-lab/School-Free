@@ -13,8 +13,9 @@
   function identity(x) {
     return JSON.stringify([x.district, x.school, x.year, x.grade, x.sem, x.kind, x.name]);
   }
+  const links = ['plan','summary','lesson','checklist','material'];
   const allowed = ['school', 'district', 'year', 'kind', 'grades', 'semesters', 'hours', 'name', 'subjects',
-    'review', 'book', 'confirmed', 'parts', 'establishment', 'materialUse', 'imported'];
+    'schoolProof', 'reviewer', 'reviewDate', 'round', 'logs', 'review', 'book', 'confirmed', 'parts', 'establishment', 'materialUse', 'imported'];
   function issues(items) {
     return JSON.stringify(items.filter((i) => ['hold', 'check', 'fix', 'unread'].includes(i.level))
       .map((i) => [i.level, i.id, i.title]).sort());
@@ -25,7 +26,7 @@
       const info = d.res.info;
       const over = Object.fromEntries(allowed.filter((k) => Object.hasOwn(d.over, k)).map((k) => [k, d.over[k]]));
       const sources = {};
-      for (const k of ['plan', 'summary']) if (d.over[k]) {
+      for (const k of links) if (d.over[k]) {
         const s = sheets.find((a) => a.id === d.over[k]);
         sources[k] = s && s.hash ? [s.hash, s.name, d.over[k + 'School']] : [];
       }
@@ -49,6 +50,10 @@
       const v = raw[k];
       if (k === 'hours' || k === 'year') check(v === null || Number.isInteger(v) && v >= 0 && v < 10000);
       else if (lists[k]) check(Array.isArray(v) && v.length <= lists[k].length && v.every((n) => lists[k].includes(n)));
+      else if (k === 'logs') check(Array.isArray(v) && v.length<=100 && v.every(t=>string(t) && t.length<=500));
+      else if (k === 'reviewer') check(string(v) && v.length<=60);
+      else if (k === 'round') check(string(v) && /^([1-9]\d?)?$/.test(v));
+      else if (k === 'reviewDate') check(string(v) && /^(\d{4}-\d\d-\d\d)?$/.test(v));
       else if (k === 'confirmed') check(Array.isArray(v) && v.length <= 100 && v.every(string));
       else if (k === 'kind') check(Object.hasOwn(Policy.kinds, v));
       else if (k === 'review') check(['', '자료 보완 요청', '재검토', '검토 완료'].includes(v));
@@ -78,15 +83,19 @@
       if (identity(x) !== f.identity || edited && identity(d.res.info) !== f.identity) { skipped.push(f.file); continue; }
       check(object(f.sources) && object(f.marks));
       let missing = false;
-      for (const k of ['plan', 'summary']) if (f.sources[k]) {
+      for (const k of links) if (f.sources[k]) {
         check(Array.isArray(f.sources[k]));
         const [hash, name, key] = f.sources[k];
-        const candidates = sheets.filter((s) => s.hash && s.hash === hash && s.name === name && (s.type === 'summary') === (k === 'summary'));
+        const candidates = sheets.filter((s) => s.hash && s.hash === hash && s.name === name && (k === 'plan' ? ['plan','hwp'].includes(s.type) : s.type === k));
         if (candidates.length === 1 && key && key === Policy.schoolKey(x)) {
           over[k] = candidates[0].id;
           over[k + 'School'] = key;
         } else {
           over[k] = -1;
+          if (k === 'summary' && over.imported) {
+            for (const [field,value] of Object.entries(over.imported)) if (over[field] === value) delete over[field];
+            delete over.imported;
+          }
           missing = true;
         }
       }
@@ -111,5 +120,11 @@
     }
     return { accepted, skipped, drafts, draftsSkipped: data.drafts.length - drafts.size };
   }
-  return { fingerprint, snapshot, plan, issues };
+  function log(d, note) {
+    const o = d.over;
+    const time = new Date().toLocaleString('ko-KR');
+    const entry = [time, o.reviewer || '미배정', o.round && o.round+'차', note].filter(Boolean).join(' · ');
+    o.logs = [...(o.logs || []),entry.slice(0,500)].slice(-100);
+  }
+  return { log, links, fingerprint, snapshot, plan, issues };
 });

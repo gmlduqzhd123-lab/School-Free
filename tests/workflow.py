@@ -11,6 +11,7 @@ from browser import form, plan
 
 def check(page, root):
     page.set_default_timeout(4500)
+    page.on('dialog', lambda dialog: dialog.accept())
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:3000/')
@@ -53,7 +54,7 @@ def check(page, root):
     def preview():
         q('#exportActivity').click()
         expect(modal).to_be_visible()
-        expect(q('.ranges [aria-pressed=true]')).to_contain_text('현재 필터')
+        expect(q('.ranges [aria-pressed=true]')).to_contain_text('현재 필터' if q('#selectedCount').inner_text().startswith('0건') else '직접 선택')
 
     def restore(path):
         q('#recordFile').set_input_files(path)
@@ -66,7 +67,7 @@ def check(page, root):
     expect(q('#resumeBar')).to_be_hidden()
     q('[data-mode=office]').click()
     a = form(root / '가.hwpx', '', 14)
-    b = form(root / '나.hwpx', '', 15)
+    b = form(root / '나.hwpx', '', 15, '바다 탐구')
     load(a, b)
     assert q('.priority').bounding_box()['y'] < 768
     q('.priority .locate').click()

@@ -86,7 +86,7 @@
         if (annual !== STD.weekHours[grade] * 34) problems.push(`${grade}학년 연간 ${annual}시간입니다. 34주 기준 1주 수업 시간을 확인하세요.`);
       }
     }
-    return { type: 'plan', name: sheet.name, terms, ranges, rows, problems, incomplete: missing || !filled };
+    return { type: 'plan', name: sheet.name, example: terms.some(t => t.activities.some(a => /00초|△△|○○/.test(a.name))), terms, ranges, rows, problems, incomplete: missing || !filled };
   }
 
   function summary(sheet) {
@@ -107,14 +107,16 @@
         else parts.push([subject, number(v)]);
       }
       const hours = parts.reduce((a, p) => a + p[1], 0);
+      const example = /우리마을생태지킴이/.test(nos(name)) && /\([가-힣]*[3-6]-[12]\)/.test(nos(name));
+      if (example) issues.push('공식 양식 예시 후보 · 작성한 값으로 교체하세요');
       if (!school || !district || !match || !name || !year) issues.push('기본 정보 누락');
       if (!hours || hours < STD.minHours) issues.push('확보 시수 확인');
       if (number(get('AA' + i)) != null && hours !== number(get('AA' + i))) issues.push('AA' + i + ' 합계 불일치');
       if (issues.length) problems.push(i + '행 ' + issues.join(', '));
-      rows.push({ school, name, district, year, grade: Number(match?.[1]), sem: Number(match?.[2]), parts, hours,
+      rows.push({ example, school, name, district, year, grade: Number(match?.[1]), sem: Number(match?.[2]), parts, hours,
         establishment: get('C' + i), material: get('AB' + i), issues, row: i });
     }
-    return { name: sheet.name, type: 'summary', course, year, rows, problems };
+    return { name: sheet.name, type: 'summary', course, year, rows, problems, example: rows.some(r=>r.example) };
   }
   async function load(buffer) {
     const result = [];
@@ -126,10 +128,20 @@
     return result;
   }
 
-  const matches = (a, b) => Policy.schoolKey(a) && Policy.schoolKey(a) === Policy.schoolKey(b) && a.grade === b.grade && a.sem === b.sem && dots(a.name) === dots(b.name);
+  const sameTitle = (a,b) => {
+    const title = Policy.nameKey(a.name), other = Policy.nameKey(b.name);
+    const prefix = nos(a.school).replace(/초등학교$/,'초') + '-';
+    return title === other || other === prefix + title;
+  };
+  const matches = (a, b) => Policy.schoolKey(a) && Policy.schoolKey(a) === Policy.schoolKey(b) && a.grade === b.grade && a.sem === b.sem && sameTitle(a,b);
   const counterpart = (sheet, info) => sheet.rows.filter((r) => matches(info, r) && (info.kind !== 'activity') === sheet.course);
   const byTerm = (s, x) => s.terms.find((t) => t.grade === x.grade && t.sem === x.sem && t.year === x.year);
-  function compare(s, info, peers) {
+  function distribute(parts) {
+    const sums = new Map();
+    for (const [subject,hours] of parts) sums.set(subject,(sums.get(subject)||0)+hours);
+    return [...sums].sort(([a],[b])=>a.localeCompare(b)).map(p=>p.join(' ')).join(', ');
+  }
+  function compare(s, info, peers, over={}) {
     const items = [], area = '엑셀 대조';
     const add = (level, id, title, detail = '') => items.push({ level, id, area, title, detail, where: s.file + ' · ' + s.name, basis: '신청서와 엑셀 원본 입력값 대조' });
     if (!Policy.schoolKey(info) || !info.grade || !info.sem || !Policy.hasName(info.name) || !info.hours || info.year !== STD.year) {
@@ -141,13 +153,19 @@
       if (found.length !== 1) add('hold', 'summaryRow', '일치하는 취합표 행이 ' + found.length + '개입니다', '교육지원청·학교·학년도·학년·학기·구분·이름이 모두 일치하는 행 한 개가 필요합니다.');
       else {
         const r = found[0], title = `${r.row}행 확보 시수 ${r.hours}시간 / 신청서 ${info.hours}시간`;
-        add(r.issues.length ? 'hold' : r.hours === info.hours ? 'pass' : 'fix', 'summaryHours', title, [...r.issues, ...r.parts.map((p) => p.join(' '))].join(' · '));
+        const reasons = [...r.issues];
+        const parts = parseParts(over.parts);
+        if (parts?.length && distribute(r.parts)!==distribute(parts)) reasons.push('교과별 확보 시수 불일치 · 취합표 ' + distribute(r.parts) + ' / 입력 ' + distribute(parts));
+        if (info.establishment && r.establishment!==info.establishment) reasons.push('설립 구분 불일치');
+        if (over.materialUse && dots(over.materialUse)!==dots(r.material)) reasons.push('교재 활용 방안 불일치');
+        add(reasons.length ? 'hold' : r.hours === info.hours ? 'pass' : 'fix', 'summaryHours', title, [...reasons, ...r.parts.map((p) => p.join(' '))].join(' · '));
       }
       return items;
     }
     const t = byTerm(s, info);
     if (!t) add('hold', 'planYear', '신청서와 같은 학년도·학년·학기가 편성표에 없습니다.');
-    if (s.problems.length) add(s.incomplete ? 'hold' : 'check', 'planRange', '엑셀 편성표에서 확인할 부분이 있습니다', s.problems.join(' / '));
+    if (s.example) add('hold','planExample','편성표에 예시 학교명·활동명이 남아 있습니다.');
+    if (s.problems.length) add(s.incomplete || s.problems.some(t=>/범위\(|기준 .*적습니다/.test(t)) ? 'hold' : 'check', 'planRange', '엑셀 편성표에서 확인할 부분이 있습니다', s.problems.join(' / '));
     if (!t || s.incomplete) return items;
     const relevant = peers.filter((p) => p.grade === info.grade && p.sem === info.sem);
     const total = relevant.reduce((a, p) => a + p.hours, 0);
@@ -155,12 +173,11 @@
     const complete = relevant.every((x) => x.hours > 0 && Policy.hasName(x.name));
     if (!complete) add('hold', 'planSum', '같은 학기 신청서 중 이름 또는 시수가 비어 있습니다.');
     else if (total !== t.hours) add('check', 'planSum', `신청서 합계 ${total}시간과 편성표 ${t.hours}시간이 다릅니다`, cells || t.col + '열의 학교자율시간 칸을 확인하세요.');
-    const prefix = nos(info.school).replace(/초등학교$/, '초') + '-';
-    const exact = t.activities.filter((a) => [dots(info.name), prefix + dots(info.name)].includes(dots(a.name)));
+    const exact = t.activities.filter(a=>sameTitle(info,a));
     const a = exact.length === 1 ? exact[0] : null;
     if (!a) add('hold', 'planName', '편성표에서 같은 이름의 행을 하나로 특정할 수 없습니다', cells || '활동명과 교과 편성 위치를 확인하세요.');
     else if (a.hours !== info.hours) add('fix', 'planHours', `${a.addr}의 ${a.hours}시간과 신청서 ${info.hours}시간이 다릅니다`, cells);
-    else if (!info.subjects?.includes(a.host)) add('check', 'planHost', `${a.addr}의 편성 교과(${a.host})를 확인하세요`, '신청서 ' + (info.subjects || []).join(', '));
+    else if (!info.subjects?.includes(a.host)) add('hold', 'planHost', `${a.addr}의 편성 교과(${a.host})를 확인하세요`, '신청서 ' + (info.subjects || []).join(', '));
     else if (!items.length) add('pass', 'planMatch', '편성 교과와 운영 시수, 학기 합계가 일치합니다', cells);
     return items;
   }
@@ -179,37 +196,87 @@
     if (!hours || list.length > 10 || list.reduce((sum, p) => sum + p[1], 0) !== hours) return '';
     return list.map((p) => p.join(' ')).join(', ');
   }
+  function stepsFor(d) {
+    const list = Policy.requirements(d.res.info.kind,d.over.book);
+    if (d.items.some(i=>i.id==='xsum' && i.level==='pass' && i.count===3)) list.push('학기당 3개 편성의 NEIS 입력 가능 여부 담당 부서 확인');
+    return list;
+  }
+  // 한글 편성표에서 같은 학기 활동이 한 건이고 감축 총량도 맞을 때만 개별 신청서에 귀속한다.
+  function reductions(plan,info) {
+    if (!plan?.rows || !info.grade || !info.sem || !plan.blocks.some(b=>b.grade===info.grade && b.year===info.year)) return null;
+    const current=r=>r.vals[info.grade];
+    const acts=plan.rows.filter(r=>r.kind==='activity' && current(r)?.['h'+info.sem]>0);
+    if (acts.length!==1 || !sameTitle(info,acts[0]) || current(acts[0])['h'+info.sem]!==info.hours) return null;
+    const parts=[];
+    for (const row of plan.rows) {
+      if (!['subject','cSum'].includes(row.kind)) continue;
+      const diff=current(row)?.['d'+info.sem];
+      if (diff<0) parts.push([row.kind==='cSum'?'창체':row.subject,-diff]);
+    }
+    return parts.reduce((sum,p)=>sum+p[1],0)===info.hours ? parts : null;
+  }
+  function pending(d) {
+    const tasks = stepsFor(d).filter(t=>!d.over.confirmed?.includes(t));
+    if (d.res.info.kind === 'new' && !d.over.book) tasks.push('인정도서 신청 구분 확인');
+    return tasks;
+  }
+  function critical(d) {
+    const x=d.res.info, parts=parseParts(d.over.parts);
+    const why=[];
+    if (x.hours != null && x.hours < STD.minHours) why.push('최소 10시간 미달');
+    if (x.grade <= 4 && (x.subjects?.includes('실과') || parts?.some(p=>p[0]==='실과'))) why.push('3~4학년 실과 시수 확인');
+    for (const i of d.items) {
+      if (['fix','check'].includes(i.level) && ['split','actsplit','xname','xmax','summaryHours','planHours','planSum','acthours','actsem','schyear','actname','acthost','range','art음악','art미술','schgrade','noact','min','bookUse',
+        'subject','hourmix','cutmix','memo','note','cell','rowsum','diffsum','colsum','grand','bandsum','total','contentsum'].includes(i.id)) why.push(i.title);
+    }
+    return [...new Set(why)];
+  }
   // 화면의 취합 가능 건수, 미리보기와 내려받기에서 같은 기준을 쓴다.
   function readiness(d) {
     const x = d.res.info, parts = parseParts(d.over.parts);
     const total = parts?.reduce((a, p) => a + p[1], 0);
-    const why = [];
+    const why = critical(d);
     if (!Policy.schoolKey(x)) why.push('학교 또는 관할 미확인');
     if (x.year !== STD.year) why.push('운영 학년도 확인');
     if (!x.grade || !x.sem || !Policy.hasName(x.name) || !x.hours) why.push('학년·학기·이름·시수 확인');
     if (d.items.some((i) => i.level === 'hold')) why.push('판정 보류');
     if (d.over.review === '자료 보완 요청') why.push('자료 보완 요청 중');
-    if (!['공립', '사립', '국립', '기관'].includes(x.establishment)) why.push('설립 구분 누락');
+    if (!['공립','사립','국립'].includes(x.establishment)) why.push(x.establishment==='기관' ? '공식 취합 서식의 설립 구분 확인' : '설립 구분 누락');
     if (!d.over.materialUse) why.push('교재 활용 방안 누락');
     if (!total || total !== x.hours) why.push('확보 시수 누락 또는 불일치');
     const issues = d.items.filter((i) => ['hold', 'fix', 'unread', 'check'].includes(i.level)).map((i) => i.title);
-    return { parts, total, why, issues, ready: !why.length };
+    const steps = pending(d);
+    const reasons = [...why];
+    if (issues.length) reasons.push('자동 지적 ' + issues.length + '건');
+    if (steps.length) reasons.push('미확인 절차 ' + steps.length + '건');
+    if (d.over.review !== '검토 완료') reasons.push('검토 미완료');
+    if (!reasons.length && d.termSummary?.incomplete) reasons.push('같은 학기 다른 신청서 제출 준비 미완료');
+    return {parts,total,why,issues,steps,reasons,ready: !why.length, submit: !reasons.length };
+  }
+  function scopeNote(d,list) {
+    const t=d.termSummary, x=d.res.info;
+    if (!t) return '';
+    const included = list.filter(a=>Policy.schoolKey(a.res.info)===Policy.schoolKey(x) &&
+      a.res.info.grade===x.grade && a.res.info.sem===x.sem && readiness(a).ready);
+    if (included.length===t.count) return '';
+    const sum=included.reduce((s,a)=>s+a.res.info.hours,0);
+    return '학교 학기 전체 '+(t.total==null?'합계 보류':t.total+'시간')+' · 이 파일 포함 '+included.length+'/'+t.count+'건, 소계 '+sum+'시간';
   }
   function report(docs, course) {
     const term = course ? '과목' : '활동', title = course ? '과목 승인 신청 요약서' : '활동 개설 결과';
     const head = ['연번', '청명', '구분', '학교명', term + '명', '적용 학년 학기',
       ...Array.from({ length: 10 }, (_, i) => ['교과/창체 ' + (i + 1), '시수' + (i + 1)]).flat(), '시수계', '교과용도서 활용 방안', '비고'];
     const rows = [[STD.year + '학년도 학교자율시간 ' + title + '(학교용)'], [], head];
-    const review = [['파일', '청명', '학교명', '이름', '운영 학년도', '학년', '학기', '운영 시수', '상태', '확인할 내용', '신청 구분', '검토 상태', '미확인 절차·서류', '확보 시수 입력값']];
+    const review = [['파일', '청명', '학교명', '이름', '운영 학년도', '학년', '학기', '운영 시수', '상태', '확인할 내용', '신청 구분', '검토 상태', '미확인 절차·서류', '확보 시수 입력값', '담당자', '검토일', '차수', '제출 준비', '검토 이력', '학기별 취합 범위']];
     for (const d of docs) {
       const x = d.res.info;
       if ((x.kind !== 'activity') !== course) continue;
       const { parts, total, why, issues } = readiness(d);
       const status = why.length ? '취합 제외' : issues.length ? '검토 필요' : '직접 확인';
-      const pending = Policy.requirements(x.kind, d.over.book).filter((t) => !d.over.confirmed?.includes(t));
-      if (x.kind === 'new' && !d.over.book) pending.push('인정도서 신청 구분 확인');
+      const tasks = pending(d);
       review.push([d.file, x.district, x.school, x.name, x.year, x.grade, x.sem, x.hours, status, [...why, ...issues].join(' / ').slice(0, 32000),
-        Policy.kinds[x.kind], d.over.review || '검토 중', pending.join(' / '), d.over.parts]);
+        Policy.kinds[x.kind], d.over.review || '검토 중', tasks.join(' / '), d.over.parts, d.over.reviewer, d.over.reviewDate, d.over.round,
+        readiness(d).submit ? '완료' : readiness(d).reasons.join(' / '), (d.over.logs || []).join('\n').slice(-32000), scopeNote(d,docs)]);
       if (why.length) continue;
       const row = [rows.length - 2, x.district, x.establishment, x.school, x.name, x.grade + '학년 ' + x.sem + '학기', ...parts.flat()];
       row[26] = total; row[27] = d.over.materialUse; row[28] = issues.length ? status : '';
@@ -225,8 +292,8 @@
     return { count: rows.length - 3, skipped: review.length - 1 - (rows.length - 3), sheets: [
       { name: '학교용', rows, header: 3, widths },
       { name: '교육지원청용', rows: office, header: course ? 3 : 6, widths },
-      { name: '검토 내역', rows: review, header: 1, widths: [35, 12, 25, 32, 16, 9, 9, 12, 15, 88, 22, 14, 62, 38] },
+      { name: '검토 내역', rows: review, header: 1, widths: [35, 12, 25, 32, 16, 9, 9, 12, 15, 88, 22, 14, 62, 38, 18, 16, 10, 45, 78, 55] },
     ] };
   }
-  return { load, plan, summary, compare, counterpart, byTerm, parseParts, suggestedParts, readiness, report };
+  return { reductions, scopeNote, distribute, critical, tasks:stepsFor, pending, load, plan, summary, compare, counterpart, byTerm, parseParts, suggestedParts, readiness, report };
 });

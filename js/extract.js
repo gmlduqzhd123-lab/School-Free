@@ -67,8 +67,11 @@
   /* ---------- 서식1 ---------- */
   const LABELS = [/^과목명$/, /^학교명(\(기관명\))?$/, /^설립구분$/, /^활동명$/, /^편성교과(\(군\))?$/, /^지도대상(\/학기)?$/, /^운영시수$/, /^활동$/, /^(개설)?필요성$/, /^목표$/, /^내용$/, /^교재활용계획$/, /^구분$/, /^교재\/?자료명$/, /^관련교육과정$/, /^적용기간$/, /^지도교사확보방안$/, /^기타특이사항$/];
   const isLabel = (k) => LABELS.some((r) => r.test(k));
+  const checklistTable = x => /평가지표/.test(x.key) && /검토결과/.test(x.key);
+  const formTable = x => !checklistTable(x) && x.cells.some(c => /^(활동|과목)명$/.test(c.key)) &&
+    x.cells.some(c => /^운영시수$/.test(c.key));
   function form1(L) {
-    const t = L.tables.find((x) => x.cells.some((c) => /^(활동|과목)명$/.test(c.key)) && x.cells.some((c) => /운영시수/.test(c.key)));
+    const t = L.tables.find(formTable);
     if (!t) return null;
     const get = (re) => joined(rightOf(t, (k) => re.test(k), isLabel));
     const f = { table: t };
@@ -90,10 +93,10 @@
     const tgt = nos(get(/^지도대상/) || '');
     f.target = tgt;
     const grades = new Set();
-    for (const m of tgt.matchAll(/([3-6](?:[~∼\-,·/]?[3-6])*)\)?학년(?!도)/g)) {
+    for (const m of dots(tgt).matchAll(/([3-6](?:(?:[~∼～\-,·/&]|및|와|과)?[3-6])*)\)?학년(?!도)/g)) {
       const values = m[1].match(/[3-6]/g).map(Number);
       for (const n of values) grades.add(n);
-      if (/[~∼\-]/.test(m[1]) && values.length === 2) {
+      if (/[~∼～\-]/.test(m[1]) && values.length === 2) {
         for (let n = values[0] + 1; n < values[1]; n++) grades.add(n);
       }
     }
@@ -101,7 +104,7 @@
     if (!grades.size && short) grades.add(+short[1]);
     f.grades = [...grades].sort();
     f.semesters = [...new Set((tgt.match(/[12](?=[^\d학년]*학기)/g) || []).map(Number))];
-    if (/1[,·~\-]2\)?학기|연중|1년/.test(tgt)) f.semesters = [1, 2];
+    if (/[12]\)?(?:학기)?(?:[,·~∼～\-–/&]|및|와|과|부터)\(?[12]\)?학기|연중|1년|전학기|두학기/.test(dots(tgt))) f.semesters = [1, 2];
     const hr = get(/^운영시수$/); f.hoursText = hr;
     const hours = nos(hr).replace(/^총/, '').replace(/^\((.+)\)$/, '$1').replace(/(?:시간|차시)$/, '').replace(/^\((\d+)\)$/, '$1');
     f.hours = /^\d{1,4}$/.test(hours) ? +hours : null;
@@ -324,7 +327,7 @@
 
   /* ---------- 체크리스트 ---------- */
   function checklist(L) {
-    const t = L.tables.find((x) => /평가지표/.test(x.key) && /검토결과/.test(x.key)); if (!t) return null;
+    const t = L.tables.find(checklistTable); if (!t) return null;
     const h = t.cells.find((c) => /검토결과/.test(c.key)), out = [];
     for (const c of t.cells) if (c.col === h.col && c.row > h.row) out.push({ mark: c.key, span: c.rs, item: t.g[c.row][h.col - 1] ? flat(t.g[c.row][h.col - 1].text.split('\n')[0]).replace(/^[∘◦○·\s]+/, '') : '' });
     return out;
@@ -367,5 +370,40 @@
     }
     return o;
   }
-  return { extract, SUBJECTS, GROUPS, nos, dots, flat, codes, num };
+  // 신청서 표를 경계로만 나눈다. 같은 중첩 표 안에서 경계를 정할 수 없으면 묵시적으로 버리지 않는다.
+  function split(raw) {
+    const whole = extract(raw);
+    if (whole.isGuide) throw Error('안내 문서입니다. 작성한 신청서를 선택하세요.');
+    const forms = whole.L.tables.filter(formTable);
+    if (forms.length <= 1) return [whole];
+    const starts = forms.map(t => {
+      while (t.parent) t=t.parent;
+      return raw.blocks.findIndex(b=>b.cells===t.cells);
+    });
+    if (starts.includes(-1) || new Set(starts).size!==starts.length) throw Error('한 파일에 신청서 ' + forms.length + '건이 겹쳐 있습니다. 신청서별로 나누어 등록하세요.');
+    for (let i = 1; i < starts.length; i++) {
+      const prev = raw.blocks[starts[i]-1];
+      if (prev?.type === 'p' && /활동계획서|과목(?:신설|개설)승인/.test(nos(prev.text))) starts[i]--;
+    }
+    starts[0] = 0;
+    return starts.map((at, i) => extract({blocks:raw.blocks.slice(at, starts[i+1])}));
+  }
+  function classify(doc, file) {
+    const f = doc.form1;
+    if (f) {
+      if (!f.hours && !f.grades.length && !doc.school && !f.subjects?.length &&
+          (!f.name || /학교내활동명|한글|○○/.test(nos(f.name)))) throw Error('미작성 서식입니다. 작성된 신청서만 등록하세요.');
+      return [];
+    }
+    const parts = [];
+    const add = (type,name) => parts.push({type,name,doc,school:doc.school,district:doc.district,conflict:doc.schoolConflict,schedule:doc.schedule});
+    if (doc.schedule) add('hwp','한글 편성표');
+    if (doc.checklist) add('checklist','개설 체크리스트');
+    if (doc.unit?.rows.length || doc.eval?.length || doc.system || doc.standards?.length || doc.title2)
+      add('lesson','세부 지도계획·교육과정');
+    if (/교수.?학습자료|수업자료|학습지|교재/.test(nos(file))) add('material','교수·학습자료');
+    if (!parts.length) throw Error('신청서나 첨부 서류를 찾지 못했습니다. 활동명·과목명과 운영 시수 표를 확인하세요.');
+    return parts;
+  }
+  return { split, classify, extract, SUBJECTS, GROUPS, nos, dots, flat, codes, num };
 });

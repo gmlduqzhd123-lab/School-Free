@@ -2,7 +2,7 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   const LV = { fix: '수정 필요', check: '확인 필요', unread: '읽지 못함', hold: '판정 보류', human: '직접 확인', pass: '통과' };
-  const docs = [], sheets = []; let cur = null, tab = 'todo', order = 'level', view = 'one', seq = 0, undo = null;
+  const docs = [], sheets = []; let cur = null, tab = 'todo', order = 'level', view = 'one', seq = 0, dirty = false;
   const school = new Map();   // 학교 전체 의견서를 직접 고친 글
 
   function el(tag, props, ...kids) {
@@ -25,19 +25,60 @@
     $('#notice').textContent = message;
     if (message) noticeTimer = setTimeout(() => { $('#notice').textContent = ''; }, 3500);
   }
-  // 지우거나 바꾸기 전 상태를 하나 남겨 두고 되돌린다
-  function snap() {
-    const savedSheets = sheets.slice();
-    const savedIssues = new Map(docs.map((d) => [d, Records.issues(d.items)]));
-    const list = docs.map((d) => ({ d, marks: structuredClone(d.marks), over: { ...d.over }, draft: d.draft, base: d.base })), was = cur, sch = new Map(school);
-    return () => {
-      docs.splice(0, docs.length, ...list.map(({ d, marks, over, draft, base }) => { d.marks = marks; d.over = over; if (draft === undefined) { delete d.draft; delete d.base; } else Object.assign(d, { draft, base }); return d; }));
-      sheets.splice(0, sheets.length, ...savedSheets);
-      school.clear(); sch.forEach((v, k) => school.set(k, v));
-      cur = was || desk.shown()[0] || null; undo = null; recheck(savedIssues); say('되돌렸습니다.');
-    };
+  const history = [];
+  let savedAt = '';
+  function showState() {
+    $('#sessionLine').hidden = !docs.length && !history.length;
+    $('#history').hidden = !history.length;
+    $('#history').textContent = '최근 작업 ' + history.length + '건';
+    $('#saveState').textContent = dirty ? '저장하지 않은 변경 사항이 있습니다.' : docs.length ? savedAt ? '기록 저장 요청 · '+savedAt : '현재 창에서만 검토 중' : '';
+    $('#vault').hidden = !docs.length;
   }
-  const undoRow = (text) => ({ text, act: ['되돌리기', () => undo && undo()] });
+  function touch() {
+    dirty = true;
+    showState();
+    scheduleBackup();
+  }
+  // 지운 항목이나 해당 작업으로 바뀐 필드만 되돌린다. 무관한 신청서의 이후 편집은 보존한다.
+  function remember(title, restore) {
+    history.unshift({title, restore});
+    if (history.length > 15) history.pop();
+    showState();
+  }
+  function undo(entry) {
+    if (busy || !history.includes(entry)) return;
+    if (!entry.restore()) return notify('현재 자료와 겹치거나 복구할 원본이 없습니다. 최근 작업을 확인하세요.');
+    history.splice(history.indexOf(entry), 1);
+    paused = false;
+    desk.clear();
+    view = 'one'; tab = 'todo';
+    if (!cur || !docs.includes(cur)) cur = docs[0] || null;
+    recheck();
+    touch();
+    say('되돌렸습니다. ' + entry.title);
+  }
+  function undoRow(text) {
+    const entry = history[0];
+    return { text, act: ['되돌리기', () => undo(entry)] };
+  }
+  $('#history').onclick = () => reports.show('최근 작업 · 이 창에서만 최대 15건',
+    el('p',{ className:'hint' },'되돌릴 작업을 선택하세요. 창을 닫으면 이 목록은 사라집니다.'),
+    ...history.map(h => el('div',{className:'line historyRow'},h.title, button('복구',()=>{reports.close();undo(h);}))),
+    button('최근 작업 목록 지우기',()=> {
+      if (!confirm('복구용 목록을 지우시겠습니까? 현재 열려 있는 자료는 유지됩니다.')) return;
+      history.length = 0; reports.close(); showState(); say('최근 작업을 지웠습니다.');
+    }));
+  const stateOf = d => structuredClone({over:d.over, marks:d.marks, draft:d.draft, base:d.base});
+  const sameState = (a,b) => JSON.stringify(a) === JSON.stringify(b);
+  function restoreChange(d, before, after) {
+    for (const key of ['draft', 'base']) if (d[key] === after[key]) d[key] = before[key];
+    for (const kind of ['over','marks']) {
+      for (const k of new Set([...Object.keys(before[kind]), ...Object.keys(after[kind])])) {
+        if (!sameState(d[kind][k], after[kind][k])) continue;
+        if (k in before[kind]) d[kind][k] = before[kind][k]; else delete d[kind][k];
+      }
+    }
+  }
   const keyOf = (i) => i.id + '|' + i.title;
   const st = (d, i) => (d.marks[keyOf(i)] ||= { use: i.level === 'fix', memo: '' });
   const groupKey = (d) => Policy.schoolKey(d.res.info);
@@ -52,69 +93,99 @@
       cur = d; render();
     },
   });
-  const review = createReview({ el, docs, sheets, recheck: (changed) => recheck(undefined, changed),
+  const review = createReview({ el, docs, sheets, reports, notify, recheck: (changed) => { touch(); recheck(undefined, changed); },
     removeSheet(s) {
-      undo = snap();
-      sheets.splice(sheets.indexOf(s), 1);
-      for (const d of docs) for (const key of ['plan', 'summary']) if (d.over[key] === s.id) {
-        delete d.over[key];
-        if (d.over.review === '검토 완료') d.over.review = '재검토';
+      const affected = [];
+      for (const d of docs) for (const key of Records.links) if (d.over[key] === s.id) {
+        const before = stateOf(d);
+        if (key === 'summary') review.forgetImported(d);
+        d.over[key] = -1;
+        if (d.over.review === '검토 완료') { d.over.review = '재검토'; Records.log(d,'연결 자료 제거로 재검토'); }
+        affected.push({d, before, after:stateOf(d)});
       }
+      const at = sheets.indexOf(s);
+      sheets.splice(at, 1);
+      remember(s.file + ' · ' + s.name + ' 제거', () => {
+        if (sheets.some(t=>t.hash === s.hash && t.name === s.name)) return false;
+        sheets.splice(at, 0, s);
+        for (const a of affected) restoreChange(a.d, a.before, a.after);
+        return true;
+      });
+      touch();
       recheck(); say(undoRow('대조 자료를 뺐습니다.'));
     },
   });
-  let busy = false, paused = false;
+  let busy = false, paused = false, cancelled = false;
+  $('#cancelLoad').onclick = () => { cancelled = true; };
   async function addFiles(list) {
-    const files = [...list]; if (!files.length) return;
-    if ($('#modal').open) return;
-    if (busy) return say('먼저 넣은 파일을 다 읽은 뒤 다시 선택하세요.');
-    notify('');
-    busy = true;
+    const files = [...list];
+    if (!files.length || $('#modal').open) return;
+    if (busy) return notify('먼저 넣은 파일을 다 읽은 뒤 다시 선택하세요.');
+    notify(''); busy = true; cancelled = false;
+    const bad = [], rejected = [], messages = [], added = [], materials = [];
+    $('#loading').hidden = false;
+    $('#loadProgress').max = files.length;
+    const known = new Set(docs.map(d=>d.hash));
+    const hasPart = (hash,s) => [...sheets,...materials].some(x=>x.hash===hash && x.type===s.type && x.name===s.name);
     try {
       say(`${files.length}개 파일을 읽는 중입니다…`);
-      const bad = [], added = [], swapped = [], before = snap(), sheetCount = sheets.length; let first = null;
-      for (const f of files) {
+      for (const [pos,f] of files.entries()) {
+        $('#loadProgress').value = pos;
+        $('#loadName').textContent = (pos + 1) + ' / ' + files.length + ' · ' + f.name;
+        if (pos % 4 === 0) await new Promise(r=>setTimeout(r,0));
+        if (cancelled) break;
         try {
           const bytes = await f.arrayBuffer(), hash = await Records.fingerprint(bytes);
+          if (!hash) throw Error('원본 중복 확인에는 HTTPS 또는 이 기기의 개발 서버가 필요합니다.');
+          let parts;
           if (/\.xlsx$/i.test(f.name)) {
-            const data = await Sheets.load(bytes);
-            for (const s of data) sheets.push({ ...s, id: ++seq, hash, file: f.name });
-            continue;
+            parts = await Sheets.load(bytes);
+          } else {
+            const documents = Extract.split(await HwpReader.read(bytes));
+            if (documents.length > 1) messages.push(f.name + '에서 신청서 ' + documents.length + '건을 분리했습니다. 학교와 서류 경계를 확인하세요.');
+            parts = [];
+            for (const [i,doc] of documents.entries()) {
+              const file = f.name + (documents.length > 1 ? ' · ' + (i+1) + '번' : '');
+              let aux;
+              try { aux = Extract.classify(doc,f.name); }
+              catch (error) { if (documents.length === 1) throw error; bad.push(file+' · '+error.message); continue; }
+              if (aux.length) { parts.push(...aux); continue; }
+              const id = documents.length === 1 ? hash : await Records.fingerprint(new TextEncoder().encode(hash + '/' + i));
+              if (known.has(id)) { messages.push(file+' · 동일 원본이 있어 건너뛰었습니다. 기존 기록은 유지됩니다.'); continue; }
+              const d = { id:++seq, hash:id, file, doc, over:{}, marks:{} };
+              d.res = Rules.check(doc,{});
+              known.add(id);
+              added.push(d);
+            }
           }
-          const doc = Extract.extract(await HwpReader.read(bytes));
-          if (doc.isGuide) throw new HwpReader.ReadError('안내 문서입니다. 학교에서 작성한 신청서를 넣으세요.');
-          if (!doc.form1 && !doc.unit?.rows.length && !doc.eval?.length && !doc.isSubjectForm) {
-            if (!doc.schedule) throw new HwpReader.ReadError('신청서나 편성표의 항목을 찾지 못했습니다. 파일을 확인하세요.');
-            sheets.push({ id: ++seq, hash, type: 'hwp', name: '한글 편성표', file: f.name, schedule: doc.schedule,
-              school: doc.school, district: doc.district, conflict: doc.schoolConflict });
-            continue;
+          for (const s of parts) {
+            if (hasPart(hash,s)) { messages.push(f.name + ' · ' + s.name + ' 동일 원본을 건너뛰었습니다.'); continue; }
+            materials.push({...s,id:++seq,hash,file:f.name});
           }
-          const d = { id: ++seq, hash, file: f.name, doc, over: {}, marks: {} };
-          d.res = Rules.check(doc, {});
-          // 파일 이름, 학교, 학년이 모두 같으면 수정본으로 보고 바꾼다. 이름만 같은 다른 학교 파일은 따로 둔다.
-          const old = docs.find((x) => !added.includes(x) && x.file === f.name && sameApp(x, d));
-          if (old) { replace(old, d); swapped.push(d); } else docs.push(d);
-          added.push(d);
-          first ||= d;
         } catch (e) {
-          bad.push(`${f.name}: ${e instanceof HwpReader.ReadError || /\.xlsx$/i.test(f.name) && e.message.startsWith('참고1') ? e.message : '읽는 중 문제가 생겼습니다. 원본 프로그램에서 다시 저장한 뒤 넣어 주세요.'}`);
-          if (!(e instanceof HwpReader.ReadError)) console.error(e);
+          rejected.push(f);
+          bad.push(f.name + ' · ' + (e.message || '원본 프로그램에서 다시 저장한 뒤 선택하세요.'));
         }
       }
-      if (first || sheets.length > sheetCount) paused = false;
-      if (first) { view = 'one'; cur = first; tab = first.prev ? 'diff' : 'todo'; }
-      recheck(undefined, null, !!first);
-      const n = added.length;
-      undo = swapped.length ? before : null;
-      const twins = added.filter((d) => !swapped.includes(d)).map((d) => [d, docs.find((x) => !added.includes(x) && sameApp(x, d))]).filter((t) => t[1]);
+      if (cancelled) return say('읽기를 중단했습니다. 이번에 선택한 자료는 추가하지 않았습니다.');
+      const first = added[0];
+      if (first || materials.length) {
+        docs.push(...added); sheets.push(...materials);
+        paused = false;
+        if (first) { view='one'; cur=first; tab='todo'; }
+        recheck(undefined, null, !!first);
+        if (savedAt) touch(); else scheduleBackup();
+      }
       if (first && !desk.shown().includes(first)) notify('현재 필터로 가려진 파일이 있습니다. ‘필터 초기화’를 누르면 전체를 볼 수 있습니다.');
-      say(n ? `${n}개 신청서를 점검했습니다.` : '', sheets.length > sheetCount && `대조 자료 ${sheets.length - sheetCount}개 시트를 읽었습니다.`, ...bad.map((b) => ({ bad: b })),
-        swapped.length && undoRow(`${swapped.length}개는 같은 신청서의 새 파일로 바꾸고 의견을 이어받았습니다.${lost(swapped)}`),
-        ...twins.map(([d, x]) => ({ text: `‘${d.file}’ 파일은 이미 넣은 ‘${x.file}’ 파일과 학교, 학년도, 학년, 학기와 이름이 같습니다.`, act: ['수정본으로 바꾸기', () => {
-          if (!docs.includes(d) || !docs.includes(x) || !sameApp(x, d)) return say('학교, 학년도, 학년, 학기와 이름이 같은 신청서만 수정본으로 바꿀 수 있습니다.');
-          undo = snap(); docs.splice(docs.indexOf(d), 1); replace(x, d); cur = d; tab = 'diff'; recheck(); say(undoRow(`수정본으로 바꾸고 의견을 이어받았습니다.${lost([d])}`));
-        }] })));
-    } finally { busy = false; }
+      const candidates = added.map(d => [d, docs.find(x=>x.id < d.id && sameApp(x,d))]).filter(([,x])=>x);
+      say(added.length && added.length + '개 신청서를 점검했습니다.', materials.length && '대조 자료 ' + materials.length + '개를 읽었습니다.',
+        ...messages, ...bad.map(b=>({bad:b})), rejected.length && {text:'실패 ' + rejected.length + '건',act:['다시 읽기',()=>addFiles(rejected)]},
+        !first && !materials.length && history.length && undoRow('최근 작업 복구'),
+        ...candidates.map(([d,x])=>({text:'‘'+d.file+'’와 ‘'+x.file+'’은 같은 신청서 후보입니다.',act:['수정본으로 바꾸기',()=>replace(x,d)]})));
+    } finally {
+      busy = false;
+      $('#loading').hidden = true;
+    }
   }
   // 수정본의 의견은 학교·학년도·학년·학기·구분·이름이 모두 같을 때만 이어받는다.
   function sameApp(a, b) {
@@ -122,20 +193,42 @@
     return !!groupKey(a) && groupKey(a) === groupKey(b) && x.kind === y.kind && !!x.grade && x.grade === y.grade &&
       !!x.sem && x.sem === y.sem && Policy.hasName(x.name) && name(x) === name(y);
   }
-  function replace(old, d) {
-    d.marks = structuredClone(old.marks); if (old.draft !== undefined) Object.assign(d, { draft: old.draft, base: old.base });
-    d.prev = { file: old.file, info: old.res.info, items: old.items, marks: old.marks, typed: Object.keys(old.over).length > 0 };   // 지난 결과와 비교하려고 남겨 둔다
-    docs.splice(docs.indexOf(old), 1, d);
+  function replace(old,d) {
+    if (!docs.includes(old) || !docs.includes(d) || !sameApp(old,d)) return notify('현재 신청서의 학교와 이름을 다시 확인하세요.');
+    if (!confirm(old.file + '을(를) ' + d.file + ' 수정본으로 교체할까요? 이전 의견과 자료 연결을 이어받고 보정값과 승인 확인은 다시 검토합니다.')) return;
+    const original = {...d,...stateOf(d)};
+    const idx = docs.indexOf(d);
+    docs.splice(idx,1);
+    // 화면에 보였다는 이유만으로 생긴 기본 메모가 이전 검토자의 선택을 덮지 않게 한다.
+    const edits=Object.entries(d.marks).filter(([,m])=>m.set || m.memo);
+    d.marks = {...structuredClone(old.marks),...Object.fromEntries(edits)};
+    if (d.draft === undefined && old.draft !== undefined) Object.assign(d, {draft:old.draft,base:old.base});
+    for (const k of Records.links) if (old.over[k] && !d.over[k]) {
+      d.over[k] = old.over[k]; d.over[k+'School'] = old.over[k+'School'];
+    }
+    d.over.review = '재검토';
+    if (old.over.reviewer && !d.over.reviewer) d.over.reviewer = old.over.reviewer;
+    d.over.logs = [...(old.over.logs || []),...(d.over.logs || [])];
+    d.over.round ||= String(Math.min(99,Number(old.over.round || 1)+1));
+    Records.log(d,'수정본 교체 · 재검토');
+    d.prev = { file:old.file, info:old.res.info, items:old.items, marks:old.marks };
+    docs.splice(docs.indexOf(old),1,d);
+    remember('수정본 교체 · ' + d.file, () => {
+      if (!docs.includes(d) || docs.some(x=>x.hash===old.hash)) return false;
+      if (!confirm('교체 이전의 두 신청서를 복구합니다. 교체 뒤의 편집은 기록 저장 후 계속하세요.')) return false;
+      docs.splice(docs.indexOf(d),1,old); docs.splice(idx,0,original); cur=old; return true;
+    });
+    cur=d; tab='diff'; view='one'; touch(); recheck(); say(undoRow('수정본을 적용했습니다. 자료 연결과 지난 의견을 다시 확인하세요.'));
   }
-  const lost = (list) => (list.some((d) => d.prev.typed) ? ' 지난번에 직접 고친 값은 새 파일에서 읽은 값으로 돌아갔습니다.' : '');
-
   function recheck(restored, changed, respectFilters = false) {
     // 하나의 입력을 변경한 경우 그 원본만 다시 분석하고 학교별 비교는 전체에 반영한다.
-    for (const d of changed ? [changed] : docs) d.res = Rules.check(d.doc, d.over);
+    const targets = changed ? [changed] : docs;
+    for (const d of targets) d.res = Rules.check(d.doc, d.over);
+    for (const d of docs) if (d.over.lesson || d.over.checklist) d.res = Rules.check(review.assembled(d), d.over);
     const x = Rules.cross(docs.map((d) => ({ ...d.res.info, file: d.file })));
     docs.forEach((d, i) => {
       const drop = new Set(x[i].map((a) => a.clears).filter(Boolean));
-      if (x[i].some((a) => a.id === 'xsum' && a.level !== 'pass')) drop.add('ok3');
+      if (x[i].some((a) => a.level !== 'pass')) drop.add('ok3');
       const extra = review.check(d, d.over.plan ? family(d) : [d]);
       if (!d.doc.schedule && review.linked(d, 'plan')) drop.add('sch');
       const human = d.res.info.kind === 'activity' ? Rules.HUMAN : Rules.HUMAN.map((a) => ({
@@ -143,12 +236,35 @@
       }));
       const previous = d.items;
       d.items = [...d.res.items.filter((a) => !drop.has(a.id)), ...x[i], ...extra, ...human];
+      const critical = Sheets.critical(d);
+      if (critical.length && !d.items.some(i => i.level === 'hold')) d.items.push({level:'hold',area:'취합',id:'blocking',
+        title:'필수 확인 항목이 남아 있습니다',detail:critical.join(' / '),how:'해당 원본과 대조하여 불일치를 먼저 해소하세요.'});
       if (d.over.review === '검토 완료') {
         const before = restored?.get(d) ?? (previous && Records.issues(previous));
-        if (Flow.blocked(d) || before !== undefined && before !== Records.issues(d.items)) d.over.review = '재검토';
+        if (Flow.blocked(d) || before !== undefined && before !== Records.issues(d.items)) {
+          d.over.review = '재검토';
+          Records.log(d,'판정 변경으로 재검토');
+        }
       }
       if (d.prev) { d.diff = Rules.compare(d.prev.items, d.items); }
     });
+    // 필터·검토 상태에 따른 일부 제외가 학기 시수 충족으로 오인되지 않도록 따로 계산한다.
+    const terms=new Map();
+    for (const d of docs) {
+      delete d.termSummary;
+      const x=d.res.info;
+      if (Flow.needsSchool(d) || !x.grade || !x.sem) continue;
+      const k=[Flow.key(d),x.grade,x.sem].join('|');
+      if (!terms.has(k)) terms.set(k,[]);
+      terms.get(k).push(d);
+    }
+    for (const list of terms.values()) if (list.length>1) {
+      const x=list[0].res.info, term=Flow.term(list,x.grade,x.sem);
+      const ready=list.filter(d=>Sheets.readiness(d).ready);
+      const summary={count:list.length,total:term.total, ready:ready.length,
+        subtotal:ready.reduce((a,d)=>a+d.res.info.hours,0), incomplete:list.some(d=>!Sheets.readiness(d).submit)};
+      for (const d of list) d.termSummary=summary;
+    }
     if (respectFilters && !desk.shown().includes(cur)) {
       cur = desk.shown()[0] || null;
       tab = 'todo';
@@ -189,6 +305,7 @@
     const loaded = docs.length > 0 || sheets.length > 0;
     if (!loaded) paused = false;
     const started = loaded && !paused;
+    showState();
     $('#intro').hidden = $('#welcome').hidden = started;
     $('#status').hidden = paused && !$('#status .bad');
     $('#resumeBar').hidden = !paused;
@@ -210,7 +327,7 @@
     desk.refresh();
     review.evidence();
     syncScreen();
-    for (const n of ['#save', '#restore', '.exports']) $(n).hidden = !on;
+    for (const n of ['#save', '#restore', '#letters', '.exports']) $(n).hidden = !on;
     $('#side').hidden = $('#openop').hidden = !cur;
     if (!on || !cur) {
       drawer(false);
@@ -257,8 +374,8 @@
       hours: field('hours', '운영 시수', f.hours, (s) => !s ? null : /^\d{1,4}$/.test(s) ? +s : undefined),
       name: field('name', x.kind === 'activity' ? '활동명' : '과목명', x.name, (s) => s),
       subjects: field('subjects', '편성 교과', (f.subjects || []).join(', '), (s) => {
-        const list = Extract.SUBJECTS.filter((sub) => s.includes(sub));
-        return !s || list.length ? list : undefined;
+        const list = s.split(/[\s,/·ㆍ，]+/).filter(Boolean);
+        return list.every(sub => Extract.SUBJECTS.includes(sub)) ? [...new Set(list)] : undefined;
       }),
       kind: controls.basic[1],
     };
@@ -273,12 +390,20 @@
     const blocked = Flow.blocked(d);
     const priorityText = hold?.title || '이름과 운영 시수를 확인하세요.';
     const target = { noSchool: 'school', noDistrict: 'district', districtConflict: 'district',
-      noYear: 'year', yearScope: 'year', noTerm: !x.grade ? 'grades' : 'semesters' }[hold?.id] ||
+      outside: 'school', noYear: 'year', yearScope: 'year', noTerm: !x.grade ? 'grades' : 'semesters' }[hold?.id] ||
       (!x.hours ? 'hours' : !Policy.hasName(x.name) ? 'name' : '');
     const priority = blocked && el('div', { className: 'priority' },
       target ? button(priorityText + ' →', () => focusOn(target)?.scrollIntoView({ block: 'nearest' }), 'link locate') :
         el('strong', {}, priorityText),
       hold?.how && el('p', {}, hold.how));
+    if (hold?.id === 'outside') {
+      const group = Schools[x.district] || [];
+      const similar = group.filter(n => n.startsWith(x.school.slice(0, 2))).slice(0, 4);
+      priority.append(el('div', {className:'links'}, similar.map(n => button(n, () => review.change(d, 'school', n)))));
+      if (group.length && Policy.hasSchool(x)) priority.append(button('명단 외 학교 직접 확인', () => {
+        if (confirm(x.district + ' · ' + x.school + ' · ' + x.year + '학년도 원본과 일치합니까? 같은 학교명과 관할로 시수를 합산합니다.')) review.change(d, 'schoolProof', Policy.proof(x));
+      }));
+    }
     if (!target && hold?.id === 'xsum') {
       const peer = family(d).find(({ res: { info: a } }) => a.grade === x.grade && a.sem === x.sem && (!a.hours || !Policy.hasName(a.name)));
       if (peer && desk.shown().includes(peer)) priority.append(button(peer.file + ' 확인 →', () => desk.select(peer), 'link'));
@@ -295,6 +420,30 @@
       fields.append(node);
     }
     fields.hidden = !quick.length && !d.edit;
+    const original = d.edit && Rules.check(d.doc,{}).info;
+    const revised = Object.keys(base).filter(k=>k in d.over);
+    const differences = d.edit && revised.length && el('div',{className:'changes'},
+      el('strong',{},'원본에서 바꾼 값'),
+      revised.map(k=>{
+        const read = raw => {
+          if (k==='kind') return Policy.kinds[raw.kind];
+          const field = k==='grades'?'grade':k==='semesters'?'sem':k;
+          return String(raw[field] || '') || '미확인';
+        };
+        const label=base[k].firstChild.textContent;
+        const originalValue = ['grades','semesters'].includes(k) ? d.doc.form1?.[k]?.join(', ') || '미확인' : read(original);
+        const entered = ['grades','semesters'].includes(k) ? d.over[k]?.join(', ') || '미확인' : read(x);
+        return el('div',{className:'row'},el('span',{},label+'　'+originalValue+' → '+entered),
+          button(label+' 원본 복원',()=>{
+            const before=stateOf(d);
+            review.revert(d,k);
+            const after=stateOf(d);
+            remember(d.file+' · '+label+' 원본 복원',()=>{
+              if (!docs.includes(d)) return false;
+              restoreChange(d,before,after); cur=d; return true;
+            });
+          },'link'));
+      }));
     const edit = button(d.edit ? '기본 정보 접기' : '기본 정보 수정', () => {
       d.edit = !d.edit;
       if (!d.edit && !blocked) d.quick = [];
@@ -305,14 +454,25 @@
     edit.setAttribute('aria-expanded', String(!!d.edit));
     edit.setAttribute('aria-controls', 'basicFields');
     const remove = button('목록에서 빼기', () => {
-      undo = snap(); docs.splice(docs.indexOf(d), 1);
+      const at = docs.indexOf(d);
+      docs.splice(at, 1);
+      remember(d.file + ' 제거', () => {
+        if (docs.some(x => x.hash && x.hash === d.hash)) return false;
+        docs.splice(at, 0, d); cur = d;
+        return true;
+      });
+      touch();
       cur = desk.shown()[0] || null; tab = 'todo'; recheck();
       say(undoRow('‘' + d.file + '’ 파일을 목록에서 뺐습니다.'));
     }, 'link subtle');
-    const links = el('div', { className: 'links basicLinks' }, edit, button('원문 보기', () => reports.original(d), 'link'), remove);
+    const previous = docs.find(x=>x.id < d.id && sameApp(x,d));
+    const links = el('div', { className: 'links basicLinks' }, edit,
+      previous && button('이 파일을 수정본으로 적용',()=>replace(previous,d),'link'), button('원문 보기', () => reports.original(d), 'link'), remove);
     const status = Sheets.readiness(d);
-    const prep = el('div', { className: 'prep' }, controls.sources, controls.manual);
-    controls.sources.querySelector('summary').append(' ', badge(status.ready ? '취합 가능' : '취합 제외', status.ready ? 'pass' : 'check'));
+    const prep = el('div', { className: 'prep' }, controls.sources, controls.manual, controls.record);
+    controls.manual.append(el('p',{className:'hint'},status.submit ? '제출 준비 완료 · 최종 원본을 확인하세요.' :
+      '제출 준비 전 확인 · ' + status.reasons.join(' / ')));
+    controls.sources.querySelector('summary').append(' ', badge(status.submit ? '제출 준비 완료' : status.ready ? '검토용 취합 가능' : '취합 제외', status.ready ? 'pass' : 'check'));
     controls.sources.querySelector('summary').after(el('p', { className: 'hint readiness' },
       status.why.length ? status.why.join(' · ') : '검토용 취합에 포함됩니다. 자동 점검과 담당자 확인 항목도 확인하세요.'));
     if (hold && ['자료 대조', '엑셀 대조', '취합'].includes(hold.area)) priority.append(button('연결 자료와 취합 정보 확인', () => {
@@ -327,9 +487,25 @@
     const by = tab === 'todo' && order === 'level' ? 'level' : 'area';   // 급한 순은 단계별, 문서 순은 신청서 차례
     const heads = [...new Set((by === 'level' ? items.slice().sort((x, y) => rank[x.level] - rank[y.level]) : items).map((i) => i[by]))];
     const sorter = el('div', { className: 'order' }, '보는 순서', [['level', '급한 순'], ['area', '문서 순']].map(([k, t]) => el('button', { type: 'button', 'aria-pressed': String(order === k), on: { click: () => { order = k; renderDetail(); } } }, t)));
-    $('#detail').replaceChildren(desk.navigation(), head, ...(priority ? [priority] : []), fields, links, desk.gauge(d, family(d)),
+    const folded=d.folded ||= new Set();
+    const section = (a) => {
+      const key=[tab,by,a].join('|');
+      const subset=items.filter(i=>i[by]===a).sort((x,y)=>rank[x.level]-rank[y.level]);
+      const block=el('details',{open:!folded.has(key),className:'area'},
+        el('summary',{},(by==='level'? LV[a] : a)+' · '+subset.length+'건'),subset.map(i=>card(d,i)));
+      block.ontoggle=()=>{ if (block.isConnected) block.open ? folded.delete(key) : folded.add(key); };
+      return block;
+    };
+    const urgent=d.items.filter(i=>['hold','fix','check','unread'].includes(i.level)).length;
+    const jump=(node)=>{node.scrollIntoView({block:'start'}); node.focus({preventScroll:true});};
+    const guide=el('div',{className:'guide'},
+      button('기본 정보',()=>{if (!d.edit) $('#editBase').click(); jump($('#basicFields input'));},'link'),
+      button('서류 대조',()=>{controls.sources.open=true; jump(controls.sources.firstChild);},'link'),
+      button('고칠 곳 '+urgent+'건',()=>{tab='todo';renderDetail();jump($('#detail .tabs button[aria-pressed=true]'));},'link'),
+      button('절차 '+status.steps.length+'건 남음',()=>{controls.manual.open=true; jump(controls.manual.firstChild);},'link'));
+    $('#detail').replaceChildren(desk.navigation(), head, ...(priority ? [priority] : []), guide, fields, ...(differences?[differences]:[]), links, desk.gauge(d, family(d)),
       prep, bar, ...(tab === 'todo' && items.length ? [sorter] : []),
-      ...(tab === 'diff' ? compared(d) : items.length ? heads.map((a) => el('div', { className: 'area' }, el('h3', {}, by === 'level' ? LV[a] : a), items.filter((i) => i[by] === a).sort((x, y) => rank[x.level] - rank[y.level]).map((i) => card(d, i)))) : [el('p', { className: 'none' }, tab === 'todo' ? '자동 점검에서 고칠 곳을 찾지 못했습니다. ‘직접 확인’ 항목을 살펴봐 주세요.' : '해당하는 항목이 없습니다.')]));
+      ...(tab === 'diff' ? compared(d) : items.length ? heads.map(section) : [el('p', { className: 'none' }, tab === 'todo' ? '자동 점검에서 고칠 곳을 찾지 못했습니다. ‘직접 확인’ 항목을 살펴봐 주세요.' : '해당하는 항목이 없습니다.')]));
     for (const [index, control] of [...$('#detail').querySelectorAll('select,input,summary,button')].entries()) {
       if (!control.dataset.focus) control.dataset.focus = control.getAttribute('aria-label') || 'detail-' + index;
     }
@@ -353,8 +529,8 @@
   function card(d, i) {
     const s = st(d, i), box = el('input', { type: 'checkbox', checked: s.use });
     const memo = el('input', { type: 'text', value: s.memo, placeholder: i.level === 'human' ? '의견을 적으면 의견서에 들어갑니다' : '덧붙일 말', 'aria-label': i.title + ' 의견' });
-    box.addEventListener('change', () => { s.use = box.checked; s.set = true; renderOpinion(); });
-    memo.addEventListener('input', () => { s.memo = memo.value; if (i.level === 'human') { s.use = !!memo.value.trim(); } renderOpinion(); });
+    box.addEventListener('change', () => { touch(); s.use = box.checked; s.set = true; renderOpinion(); });
+    memo.addEventListener('input', () => { touch(); s.memo = memo.value; if (i.level === 'human') { s.use = !!memo.value.trim(); } renderOpinion(); });
     return el('div', { className: 'item' },
       el('div', { className: 't' }, el('span', { className: 'tag t-' + i.level }, LV[i.level]), el('strong', {}, i.title), tab !== 'diff' && d.diff && d.diff.added.includes(i) && el('span', { className: 'tag t-human' }, '새로 생김'), tab !== 'diff' && d.diff && d.diff.left.includes(i) && el('span', { className: 'tag t-human' }, '지난번에 이어 남음')),
       i.detail && el('p', { className: 'd' }, i.detail),
@@ -362,9 +538,11 @@
       i.kids && el('details', {}, el('summary', {}, `함께 어긋난 곳 ${i.kids.length}`), el('ul', {}, i.kids.map((k) => el('li', {}, k.title + (k.detail ? ` (${k.detail})` : ''))))),
       (i.where || i.basis) && el('p', { className: 'm' }, [i.where && '위치: ' + i.where, i.basis && '근거: ' + i.basis].filter(Boolean).join('  /  ')),
       el('div', { className: 'refButton' }, button('원문과 근거 보기', () => {
-        const sheet = i.area === '엑셀 대조' ? review.linked(d, i.id.startsWith('summary') ? 'summary' : 'plan') :
+        const sheet = i.id==='scheduleSources' && i.where===review.linked(d,'plan')?.file ? review.linked(d,'plan') :
+          i.area === '엑셀 대조' ? review.linked(d, i.id.startsWith('summary') ? 'summary' : 'plan') :
           i.area === '교육과정 편성표' && i.where?.startsWith(review.linked(d, 'plan')?.file + ' ') ? review.linked(d, 'plan') : null;
-        reports.original(d, i, sheet);
+        const companion = i.area === '체크리스트' ? 'checklist' : /성취기준|평가계획|내용 체계|지도계획/.test(i.area) ? 'lesson' : '';
+        reports.original(d, i, sheet || (companion && review.linked(d, companion)));
       }, 'link')),
       i.level !== 'pass' && el('div', { className: 'act' }, i.level !== 'human' && el('label', {}, box, '의견서에 넣기'), memo));
   }
@@ -376,7 +554,7 @@
     if (i.level === 'human') return [`${n}. ${i.title}${tail}`, ...memos.map((m) => `   - 의견: ${m}`)];
     return [`${n}. ${i.title}${tail}`,
       // 숫자 칸 지적은 어긋난 계산식이 곧 내용이다
-      i.id === 'cell' ? `   - 내용: ${i.kids.map((k) => k.detail).join(' / ')}` : i.detail && `   - 내용: ${i.detail}`,
+      i.id === 'courseDup' ? '' : i.id === 'cell' ? `   - 내용: ${i.kids.map((k) => k.detail).join(' / ')}` : i.detail && `   - 내용: ${i.detail}`,
       i.where && `   - 위치: ${i.where}`, i.how && `   - 고칠 방향: ${i.how}`, i.basis && `   - 근거: ${i.basis}`, ...memos.map((m) => `   - 의견: ${m}`)].filter(Boolean);
   }
   const PART = [['수정이 필요한 곳', ['fix']], ['확인이 필요한 곳', ['check', 'unread', 'hold']], ['검토자 의견', ['human']]];
@@ -430,7 +608,9 @@
   const draftOf = () => (allOn() ? school.get(groupKey(cur)) : cur.draft === undefined ? undefined : { text: cur.draft, base: cur.base });
   function renderOpinion() {
     const fam = family(cur), dr = draftOf(), base = auto();
-    $('#opState').replaceChildren(badge(Flow.blocked(cur) ? '판정 보류 · 초안' : Flow.progress(cur), Flow.blocked(cur) ? 'hold' : 'human'));
+    const scope=allOn()?fam:[cur], held=scope.filter(Flow.blocked).length, finished=scope.filter(d=>Flow.progress(d)==='검토 완료' && !Flow.blocked(d)).length;
+    $('#opState').replaceChildren(badge(held ? '판정 보류 '+held+'건 · 초안' : allOn() ? '담당자 검토 완료 '+finished+'/'+scope.length : Flow.progress(cur), held?'hold':'human'),
+      badge(scope.every(d=>Sheets.readiness(d).submit) ? '제출 준비 완료' : '제출 전 확인','human'));
     $('#scope').hidden = fam.length < 2;
     $('#scope').replaceChildren(...[['one', '이 신청서'], ['all', `학교 전체 ${fam.length}개`]].map(([k, t]) => el('button', { type: 'button', 'aria-pressed': String((allOn() ? 'all' : 'one') === k), on: { click: () => { view = k; renderOpinion(); } } }, t)));
     $('#opinion').value = dr ? dr.text : base;
@@ -443,13 +623,36 @@
 
   $('#opinion').addEventListener('input', () => {
     const text = $('#opinion').value, had = draftOf(), base = had ? had.base : auto();
+    touch();
     if (allOn()) school.set(groupKey(cur), { text, base }); else { cur.draft = text; cur.base = base; }
     $('#edited').hidden = false; hint(base !== auto()); $('#paper').textContent = text;
   });
-  $('#regen').addEventListener('click', () => { if (allOn()) school.delete(groupKey(cur)); else { delete cur.draft; delete cur.base; } renderOpinion(); });
+  $('#regen').addEventListener('click', () => {
+    const dr = draftOf(), d = cur, key = allOn() && groupKey(d);
+    if (!dr || !confirm('직접 쓴 내용을 자동 의견서로 바꾸시겠습니까? 최근 작업에서 복구할 수 있습니다.')) return;
+    remember('의견서 다시 만들기 · ' + d.file, () => {
+      if (!docs.includes(d) || (key && key !== groupKey(d))) return false;
+      if ((key ? school.has(key) : d.draft !== undefined) && !confirm('기존 초안으로 복구하면 지금 편집한 내용이 바뀝니다. 계속할까요?')) return false;
+      if (key) school.set(key,dr); else Object.assign(d,{draft:dr.text, base:dr.base});
+      cur = d; return true;
+    });
+    if (key) school.delete(key); else { delete d.draft; delete d.base; }
+    renderOpinion(); touch(); say(undoRow('자동 의견서로 바꿨습니다.'));
+  });
+  createLetters({ el, reports, docs, desk, school, opinionText, schoolText, current:()=>cur, labels:LV, diffLine, keyOf });
+  function confirmOpinion() {
+    const stale = draftOf() && draftOf().base !== auto() || !$('#oldpart').hidden;
+    return !stale || confirm('판정 변경이 반영되지 않은 초안입니다. 현재 문안을 확인했습니까?');
+  }
   $('#copy').addEventListener('click', async () => {
+    if (!confirmOpinion()) return;
     const t = $('#opinion');
-    try { await navigator.clipboard.writeText(t.value); } catch (e) { t.focus(); t.select(); document.execCommand('copy'); }
+    try { await navigator.clipboard.writeText(t.value); } catch {
+      t.focus(); t.select();
+      try {
+        if (!document.execCommand('copy')) throw Error();
+      } catch { return notify('복사를 허용하지 않았습니다. 선택된 글을 직접 복사하세요.'); }
+    }
     say(allOn() ? '학교 전체 의견서를 복사했습니다.' : '검토 의견서를 복사했습니다.');
     const b = $('#copy'); b.textContent = '복사했습니다'; clearTimeout(b.wait); b.wait = setTimeout(() => { b.textContent = '복사'; }, 1800);
   });
@@ -457,29 +660,32 @@
     const b = e.currentTarget;
     b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true'));
   };
-  $('#save').onclick = () => {
-    const tip = el('p', {}, '이 창의 신청서 ' + docs.length + '건 전체에 대한 파일명, 보정값, 메모, 검토 상태, 의견서와 확인 기록을 JSON 파일에 저장합니다. 필터와 관계없이 전부 저장됩니다.');
-    const caution = el('p', { className: 'hint' }, '원본 문서는 별도로 보관하세요. 파일에는 학교명과 의견 등 민감한 내용이 포함될 수 있으며 암호화되지 않습니다. 다음에는 같은 원본을 먼저 연 뒤 기록을 불러오세요.');
-    reports.show('이 기기에 검토 기록 저장', tip, caution, el('div', { className: 'modalActions' },
-      button('취소', reports.close), button('전체 기록 저장', () => {
-        try {
-          const json = Records.snapshot(docs, sheets, school);
-          reports.download(new Blob([json], { type: 'application/json' }), '학교자율시간_검토기록_' + new Date().toISOString().slice(0, 10) + '.json');
-          reports.close(); say('검토 기록을 내려받았습니다. 원본과 함께 안전하게 보관하세요.');
-        } catch (e) { caution.textContent = e.message; }
-      }, 'main')));
-  };
+  const vault=createVault({el,docs,sheets,reports,notify,version:'2027학년도 v9',snapshot:()=>Records.snapshot(docs,sheets,school),restore:restoreRecord,
+    onDownload(current) {
+      if (current) dirty=false;
+      savedAt=new Date().toLocaleTimeString('ko-KR');
+      showState(); say('기록 저장을 요청했습니다. 내려받은 파일을 확인하고 원본과 함께 보관하세요.');
+    }});
+  $('#save').onclick = vault.save;
   $('#restore').onclick = () => $('#recordFile').click();
-  $('#recordFile').onchange = async (e) => {
-    const file = e.target.files[0];
-    e.target.value = '';
+  $('#recordFile').onchange = async e => {
+    const file=e.target.files[0];
+    e.target.value='';
     if (!file || busy) return;
     try {
-      if (file.size > 32 * 1024 * 1024) throw Error('검토 기록의 크기가 32MB를 넘습니다. 작은 기록 파일을 선택하세요.');
-      const plan = Records.plan(await file.text(), docs, sheets);
+      if (file.size>Vault.max) throw Error('검토 기록의 크기가 32MB를 넘습니다. 작은 기록 파일을 선택하세요.');
+      vault.unlock(await file.text());
+    } catch (error) { say({bad:error.message || '기록을 불러오지 못했습니다.'}); }
+  };
+  function restoreRecord(text) {
+    try {
+      const plan = Records.plan(text, docs, sheets);
       const pending = plan.accepted.filter((a) => a.missing).length;
       const act = button('일치하는 기록 적용', () => {
-        undo = snap();
+        const previous = plan.accepted.map(({d})=>({d,before:stateOf(d)}));
+        const keys = new Set(plan.accepted.flatMap(a => [groupKey(a.d), Policy.schoolKey(a.info)]).filter(Boolean));
+        const oldDrafts = new Map(school);
+        for (const k of keys) school.delete(k);
         for (const a of plan.accepted) {
           Object.assign(a.d, a.values);
           delete a.d.quick; delete a.d.edit;
@@ -490,20 +696,30 @@
         tab = 'todo'; view = 'one';
         reports.close();
         recheck(new Map(plan.accepted.map((a) => [a.d, a.issues])));
+        for (const a of previous) a.after = stateOf(a.d);
+        remember('검토 기록 적용', () => {
+          if (previous.some(a => !docs.includes(a.d))) return false;
+          for (const a of previous) restoreChange(a.d, a.before, a.after);
+          for (const k of keys) if (sameState(school.get(k),plan.drafts.get(k))) {
+            if (oldDrafts.has(k)) school.set(k,oldDrafts.get(k)); else school.delete(k);
+          }
+          return true;
+        });
+        touch();
         say(undoRow('검토 기록 ' + plan.accepted.length + '건을 적용했습니다. 제외 ' + plan.skipped.length + '건 · 대조 자료 재연결 ' + pending + '건'));
       }, 'main');
       act.disabled = !plan.accepted.length;
       reports.show('검토 기록 불러오기',
         el('h3', {}, '원본 일치 ' + plan.accepted.length + '건 · 제외 ' + plan.skipped.length + '건'),
-        el('p', { className: 'hint' }, '원본 내용과 신청서 식별 정보를 대조했습니다. 적용하면 일치한 건의 현재 보정값·의견·확인 기록을 저장한 기록으로 바꿉니다.'),
+        el('p', { className: 'hint' }, '원본 내용과 신청서 식별 정보를 대조했습니다. 일치한 건의 보정값·의견·확인 기록을 바꿉니다. 해당 학교의 전체 초안은 복원본에 없으면 지워지며 최근 작업에서 복구할 수 있습니다.'),
         plan.skipped.length > 0 && el('p', { className: 'bad' }, '원본이 다르거나 없거나 중복된 파일　' + plan.skipped.join(', ')),
         pending > 0 && el('p', {}, pending + '건은 연결 원본을 다시 선택해야 합니다.'),
         plan.draftsSkipped > 0 && el('p', {}, '구성 파일이 다른 학교 전체 의견서 ' + plan.draftsSkipped + '개는 적용하지 않습니다.'),
         el('ul', { className: 'scroll' }, plan.accepted.map((a) => el('li', {}, a.d.file + ' · ' + (a.info.school || '학교 미확인') + ' · ' + (a.info.name || '이름 미확인')))),
         el('div', { className: 'modalActions' }, button('돌아가기', reports.close), act));
-    } catch (error) { say({ bad: error.message || '검토 기록을 읽지 못했습니다. 원본 파일을 확인하세요.' }); }
-  };
-  $('#print').addEventListener('click', () => window.print());
+    } catch (error) { reports.close(); say({ bad: error.message || '검토 기록을 읽지 못했습니다. 원본 파일을 확인하세요.' }); }
+  }
+  $('#print').addEventListener('click', () => { if (confirmOpinion()) window.print(); });
   $('#home').addEventListener('click', (e) => {
     e.preventDefault();
     if (busy) return notify('파일을 다 읽은 뒤에 첫 화면으로 이동할 수 있습니다.');
@@ -526,8 +742,15 @@
   function resetAll() {
     if (busy) return notify('파일을 다 읽은 뒤에 목록을 비울 수 있습니다.');
     const n = docs.length;
-    undo = snap();
+    const removed = docs.slice(), materials = sheets.slice(), drafts = new Map(school), active = cur;
+    remember('모두 비우기 · 신청서 ' + n + '건', () => {
+      if (docs.some(d=>removed.some(r=>d.hash && d.hash===r.hash)) || sheets.some(s=>materials.some(r=>s.hash===r.hash && s.name===r.name))) return false;
+      docs.unshift(...removed); sheets.unshift(...materials);
+      for (const [k,v] of drafts) if (!school.has(k)) school.set(k,v);
+      cur = active; return true;
+    });
     docs.length = 0; sheets.length = 0; cur = null; school.clear();
+    dirty = false; savedAt=''; vault.reset(); showState(); scheduleBackup();
     render();
     notify('');
     say(undoRow(`신청서 ${n}개와 대조 자료를 비웠습니다.`));
@@ -536,7 +759,25 @@
   $('#clearReview').addEventListener('click', resetAll);
   $('#file').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
   // 좁은 화면에서는 의견서를 옆에서 여닫는다
-  function drawer(on, focus) { document.body.classList.toggle('op-open', on); if (focus) (on ? $('#opinion') : $('#openop')).focus(); }
+  function drawer(on, focus) {
+    document.body.classList.toggle('op-open', on);
+    if (on) { $('#side').setAttribute('role','dialog'); $('#side').setAttribute('aria-modal','true'); }
+    else { $('#side').removeAttribute('role'); $('#side').removeAttribute('aria-modal'); }
+    $('#openop').setAttribute('aria-expanded',String(on));
+    if (focus) (on ? $('#opinion') : $('#openop')).focus();
+  }
+  window.addEventListener('keydown',e=>{
+    if (e.key!=='Tab' || $('#modal').open) return;
+    const panel=$('body.op-open #side') || $('body.list-open #rail');
+    if (!panel) return;
+    const items=[...panel.querySelectorAll('button,input,select,textarea,summary,[tabindex="0"]')].filter(n=>!n.disabled && n.getClientRects().length);
+    const i=items.indexOf(document.activeElement);
+    if (items.length && (i<0 || (e.shiftKey ? i===0 : i===items.length-1))) {
+      e.preventDefault(); items[e.shiftKey?items.length-1:0].focus();
+    }
+  });
+  matchMedia('(max-width:760px)').addEventListener('change', e=>{ if (!e.matches) desk.listOpen(false); });
+  matchMedia('(max-width:1250px)').addEventListener('change', e=>{ if (!e.matches) drawer(false); });
   $('#openop').addEventListener('click', () => { desk.listOpen(false); drawer(true, true); });
   $('#closeop').addEventListener('click', () => drawer(false, true));
   window.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || $('#modal').open) return; if (document.body.classList.contains('op-open')) drawer(false, true); else if (document.body.classList.contains('list-open')) { desk.listOpen(false); $('#toggleList').focus(); } });
@@ -545,5 +786,6 @@
   window.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; drop.classList.remove('over'); } });
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => { e.preventDefault(); depth = 0; drop.classList.remove('over'); addFiles(e.dataTransfer.files); });
-  window.addEventListener('beforeunload', (e) => { if (school.size || docs.some((d) => Object.keys(d.over).length || d.draft !== undefined || Object.values(d.marks).some((m) => m.memo || m.set))) e.preventDefault(); });
+  function scheduleBackup() { vault.schedule(); }
+  window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = true; } });
 })();

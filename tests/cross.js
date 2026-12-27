@@ -37,7 +37,7 @@ test('학교 미확인 신청서 네 개를 한 학교의 활동 수로 세지 �
 });
 
 test('학교명을 입력하거나 지우면 같은 학교끼리만 다시 비교한다', () => {
-  const a = form('가람초등학교', 14), b = form('나래초등학교', 15);
+  const a = form('여수서초등학교', 14), b = form('여수동초등학교', 15);
   const list = [a, form(null, 15), b];
   assert.deepEqual(cross(list), [[], [], []]);
   b.school = a.school;
@@ -45,7 +45,7 @@ test('학교명을 입력하거나 지우면 같은 학교끼리만 다시 비�
   assert.deepEqual(results[1], []);
   for (const i of [0, 2]) {
     assert.ok(results[i].some((x) => x.id === 'xname' && x.level === 'fix'));
-    assert.ok(results[i].some((x) => x.id === 'xsum' && x.level === 'pass' && x.clears === 'week'));
+    assert.ok(results[i].some((x) => x.id === 'xsum' && x.level === 'hold' && !x.clears));
   }
   b.school = null;
   assert.deepEqual(cross(list), [[], [], []]);
@@ -70,7 +70,7 @@ test('교육지원청과 연도가 일치해야 학교별로 합산한다', () =
 });
 
 test('학기당 3개와 최소 10시간 기준 및 과목명 중복 범위', () => {
-  const run = (...hs) => cross(hs.map((h) => ({ ...form('여수서초등학교', h), grade: 5, kind: 'new' })))[0];
+  const run = (...hs) => cross(hs.map((h,i) => ({ ...form('여수서초등학교', h), grade: 5, kind: 'new', name:'과목'+(i+1) })))[0];
   assert.deepEqual(run(10, 10, 12).map((i) => i.id + i.level), ['xsumpass']);
   assert.deepEqual(run(9, 23).map((i) => i.id + i.level), ['xsumcheck']);
   assert.deepEqual(run(8, 8, 8, 8).map((i) => i.id + i.level), ['xmaxfix', 'xsumcheck']);

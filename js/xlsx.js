@@ -62,14 +62,15 @@
     }
     return (c ^ -1) >>> 0;
   }
-  function archive(files) {
+  function archive(files, type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
     const contents = [], directory = [];
     let offset = 0, length = 0;
     for (const [name, text] of Object.entries(files)) {
-      const bytes = enc.encode(text), path = enc.encode(name);
+      const bytes = typeof text === 'string' ? enc.encode(text) : text, path = enc.encode(name);
       const hdr = new DataView(new ArrayBuffer(30));
       hdr.setUint32(0, 0x04034b50, true);
       hdr.setUint16(4, 20, true);
+      hdr.setUint16(6, 0x0800, true); // UTF-8 한글 파일명
       hdr.setUint16(12, 33, true);
       hdr.setUint32(14, crc32(bytes), true);
       hdr.setUint32(18, bytes.length, true);
@@ -91,7 +92,7 @@
     tail.setUint16(10, directory.length / 2, true);
     tail.setUint32(12, length, true);
     tail.setUint32(16, offset, true);
-    return new Blob([...contents, ...directory, tail], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    return new Blob([...contents, ...directory, tail], { type });
   }
   const esc = (v) => String(v).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   function write(sheets) {
@@ -119,5 +120,5 @@
     });
     return archive(files);
   }
-  return { read, write, col };
+  return { read, write, col, archive };
 });

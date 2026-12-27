@@ -123,9 +123,9 @@ const VARY = [
     const r = cmp(a, b); n++; if (r !== want) fail++; console.log(`${r === want ? '통과' : '실패'}  비교: ${name} ${r === want ? '' : r + ' 기대 ' + want}`);
   }
   // 여러 신청서 비교
-  const info = (a) => Object.assign({ district: '여수', year: 2027, school: 'ㄱ초', name: '가', grade: 3, sem: 1, hours: 29, file: 'x' }, a);
+  const info = (a) => Object.assign({ district: '여수', year: 2027, school: '여수서초등학교', name: '가', grade: 3, sem: 1, hours: 29, file: 'x' }, a);
   const cr = (l) => Q.cross(l.map(info)).flat().map((i) => i.id + i.level).join(',');
-  for (const [name, l, want, no] of [['같은 활동명', [{}, { grade: 4 }], 'xnamefix'], ['학교가 다르면 같은 이름 가능', [{}, { school: 'ㄴ초', grade: 4 }], null, 'xname'], ['두 활동의 합 29', [{ hours: 12 }, { name: '나', hours: 17 }], 'xsumpass'], ['두 활동의 합 부족', [{ hours: 12 }, { name: '나', hours: 10 }], 'xsumcheck'], ['한 학기 4개', [{}, { name: '나' }, { name: '다' }, { name: '라' }], 'xmaxfix']]) {
+  for (const [name, l, want, no] of [['같은 활동명', [{}, { grade: 4 }], 'xnamefix'], ['학교가 다르면 같은 이름 가능', [{}, { school: '여수동초등학교', grade: 4 }], null, 'xname'], ['두 활동의 합 29', [{ hours: 12 }, { name: '나', hours: 17 }], 'xsumpass'], ['두 활동의 합 부족', [{ hours: 12 }, { name: '나', hours: 10 }], 'xsumcheck'], ['한 학기 4개', [{}, { name: '나' }, { name: '다' }, { name: '라' }], 'xmaxfix']]) {
     const r = cr(l), ok = (!want || r.includes(want)) && (!no || !r.includes(no)); n++; if (!ok) fail++; console.log(`${ok ? '통과' : '실패'}  함께 비교: ${name}`);
   }
   // 손상되거나 다른 파일

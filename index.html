@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-qr-url="https://gmlduqzhd123-lab.github.io/School-Free/" data-qr-name="학교자율시간 활동 신청서 점검기">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,7 +7,23 @@
 <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'">
 <meta name="robots" content="noindex">
 <title>학교자율시간 활동 신청서 점검기</title>
-<link rel="stylesheet" href="style.css?v=3">
+<meta name="description" content="학교자율시간 활동 신청서(한글 파일)를 넣으면 지침에 맞춰 고칠 곳을 찾아 줍니다. 파일은 밖으로 전송되지 않습니다.">
+<meta name="theme-color" content="#1f4f8f">
+<meta name="apple-mobile-web-app-title" content="신청서 점검기">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:url" content="https://gmlduqzhd123-lab.github.io/School-Free/">
+<meta property="og:title" content="학교자율시간 활동 신청서 점검기">
+<meta property="og:description" content="학교자율시간 활동 신청서(한글 파일)를 넣으면 지침에 맞춰 고칠 곳을 찾아 줍니다. 파일은 밖으로 전송되지 않습니다.">
+<meta property="og:image" content="https://gmlduqzhd123-lab.github.io/School-Free/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://gmlduqzhd123-lab.github.io/School-Free/og-image.jpg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header class="top">
@@ -16,6 +32,10 @@
     <p>2027학년도 설계·운영 지침 기준. 넣은 파일은 이 컴퓨터 안에서만 읽습니다.</p>
   </div>
   <button type="button" id="reset" class="plain" hidden>모두 비우기</button>
+  <div class="tools">
+    <button type="button" data-ys-install aria-label="앱 설치">📲 <span class="wide">앱 </span>설치</button>
+    <button type="button" data-qr aria-label="QR 코드로 접속">📱 QR</button>
+  </div>
 </header>
 
 <main>
@@ -46,11 +66,17 @@
   <button type="button" id="openop" class="main narrow float" aria-controls="side" hidden>의견서 보기</button>
   <pre id="paper" class="paper" aria-hidden="true"></pre>
 </main>
-<footer>점검 결과는 참고 자료입니다. 최종 판단은 검토자가 합니다.</footer>
+<footer>점검 결과는 참고 자료입니다. 최종 판단은 검토자가 합니다.<br>© 2026 엽쌤. All rights reserved. · <a href="https://gmlduqzhd123-lab.github.io/YScode/">엽쌤의 다른 앱 보기 →</a></footer>
 
-<script src="js/reader.js?v=3"></script>
-<script src="js/extract.js?v=3"></script>
-<script src="js/rules.js?v=3"></script>
-<script src="js/app.js?v=3"></script>
+<script src="js/reader.js?v=4"></script>
+<script src="js/extract.js?v=4"></script>
+<script src="js/rules.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
+<script src="ys-install.js?v=4"></script>
+<script src="ys-qr.js?v=4"></script>
+<script>
+// 파일을 더블클릭해 연 때(file:)에는 등록하지 않는다
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});
+</script>
 </body>
 </html>

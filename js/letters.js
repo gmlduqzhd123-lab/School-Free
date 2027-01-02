@@ -6,15 +6,15 @@ function createLetters({ el, reports, docs, desk, school, opinionText, schoolTex
   const name = d => [d.res.info.district,d.res.info.school].join(' ');
   const title = d => {
     const x=d.res.info;
-    return `${x.grade || '?'}학년 ${x.sem || '?'}학기 · ${x.name || '이름 미확인'} · ${Flow.progress(d)} · ${Flow.assignee(d)}`;
+    return `${x.grade || '?'}학년 ${x.sem || '?'}학기 · ${x.name || '이름 미확인'}`;
   };
   const kinds = { opinion:'검토 의견서', request:'보완 요청서', compare:'수정 전후표' };
   function requestText(d) {
-    const issues = d.items.filter(i=>['fix','hold','check','unread'].includes(i.level));
+    const issues = d.items.filter(i=>['fix','hold','check','unread'].includes(i.level) && !Sheets.resolved(d,i) && !i.advisory);
     const lines = issues.map((i,j)=>{
       const mark=d.marks[keyOf(i)];
       return [`${j+1}. [${labels[i.level]}] ${i.title}`,i.how,[i.where,i.basis].filter(Boolean).join(' · '),
-        mark?.request && mark.message?.trim()].filter(Boolean).join('\n   ');
+        !Sheets.joint(d,i) && mark?.request && mark.message?.trim()].filter(Boolean).join('\n   ');
     });
     const missing = Sheets.readiness(d).why;
     if (missing.length) lines.push('취합 전 확인 · '+missing.join(' / '));

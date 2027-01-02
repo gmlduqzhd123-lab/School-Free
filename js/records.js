@@ -15,8 +15,8 @@
   function identity(x) {
     return JSON.stringify([x.district, x.school, x.year, x.grade, x.sem, x.kind, x.name]);
   }
-  const links = ['plan','summary','lesson','checklist','material'];
-  const allowed = ['school', 'district', 'year', 'kind', 'grades', 'semesters', 'hours', 'name', 'subjects',
+  const links = ['companion','plan','summary','lesson','checklist','material'];
+  const allowed = ['team','deadline','path','pathBasis','scale','planState','school', 'district', 'year', 'kind', 'grades', 'semesters', 'hours', 'name', 'subjects',
     'schoolProof', 'summaryProof', 'reviewer', 'reviewDate', 'round', 'logs', 'review', 'book', 'confirmed', 'checked', 'parts', 'establishment', 'materialUse', 'imported'];
   function issues(items) {
     return JSON.stringify(items.filter((i) => ['hold', 'check', 'fix', 'unread'].includes(i.level))
@@ -31,13 +31,13 @@
     const keys = ['school','district','year','schoolProof','kind','grade','sem','name','hours','subjects','establishment'];
     const info = Object.fromEntries(keys.map(k=>[k,prev.info[k]]));
     const items = prev.items.filter(i=>['fix','hold','check','unread'].includes(i.level)).map(i=>({
-      id:i.id, title:i.title, level:i.level, area:i.area,
+      id:i.id, title:i.title, level:i.level, area:i.area,instance:i.instance,
       where:i.area==='엑셀 대조'?i.where:undefined,
       kids:i.kids?.map(k=>({id:k.id,title:k.title}))
     }));
     const marks = Object.create(null);
     for (const i of items) {
-      const key = i.id+'|'+i.title, m=prev.marks[key];
+      const key = i.id+'|'+i.title+(i.instance?'|'+i.instance:''), m=prev.marks[key];
       if (m) marks[key]={use:m.use,memo:m.memo};
     }
     return {file:prev.file,info,items,marks};
@@ -50,7 +50,7 @@
       (info.hours==null || Number.isInteger(info.hours)) &&
       (info.establishment==null || string(info.establishment)) &&
       (info.subjects==null || Array.isArray(info.subjects) && info.subjects.every(string)) && comparable(info,x));
-    const valid=i=>object(i) && string(i.id) && string(i.title);
+    const valid=i=>object(i) && string(i.id) && string(i.title) && (i.instance==null || string(i.instance));
     check(Array.isArray(prev.items) && prev.items.every(i=>valid(i) && string(i.area) &&
       ['fix','hold','check','unread'].includes(i.level) && (i.where==null || string(i.where)) &&
       (i.kids==null || Array.isArray(i.kids) && i.kids.every(valid))));
@@ -75,7 +75,7 @@
       const members = docs.filter((d) => Policy.schoolKey(d.res.info) === key).map((d) => d.hash).sort();
       if (members.length) drafts.push({ key, members, ...entry });
     }
-    return JSON.stringify({ format, savedAt: new Date().toISOString(), files, drafts });
+    return JSON.stringify({ format, policy:Rules.Criteria.revision, agenda:docs.agenda, savedAt: new Date().toISOString(), files, drafts });
   }
   const object = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
   const string = (v) => typeof v === 'string' && v.length <= 1000000;
@@ -89,6 +89,9 @@
       if (k === 'hours' || k === 'year') check(v === null || Number.isInteger(v) && v >= 0 && v < 10000);
       else if (lists[k]) check(Array.isArray(v) && v.length <= lists[k].length && v.every((n) => lists[k].includes(n)));
       else if (k === 'logs') check(Array.isArray(v) && v.length<=100 && v.every(t=>string(t) && t.length<=500));
+      else if (k==='scale') check(['','?','ABC','상중하'].includes(v));
+      else if (k==='planState') check(['','미제출','형식 미인식'].includes(v));
+      else if (['path','pathBasis','team','deadline'].includes(k)) check(string(v) && v.length<=500);
       else if (k === 'reviewer') check(string(v) && v.length<=60);
       else if (k === 'round') check(string(v) && /^([1-9]\d?)?$/.test(v));
       else if (k === 'reviewDate') check(string(v) && /^(\d{4}-\d\d-\d\d)?$/.test(v));
@@ -127,7 +130,7 @@
       for (const k of links) if (f.sources[k]) {
         check(Array.isArray(f.sources[k]));
         const [hash, name, key] = f.sources[k];
-        const candidates = sheets.filter((s) => s.hash && s.hash === hash && s.name === name && (k === 'plan' ? ['plan','hwp'].includes(s.type) : s.type === k));
+        const candidates = sheets.filter((s) => s.hash && s.hash === hash && s.name === name && (['plan','companion'].includes(k) ? ['plan','hwp'].includes(s.type) : s.type === k));
         if (candidates.length === 1 && key && key === Policy.schoolKey(x)) {
           over[k] = candidates[0].id;
           over[k + 'School'] = key;
@@ -141,14 +144,26 @@
           missing = true;
         }
       }
-      if (missing) delete over.checked;
+      if (missing && over.checked) over.checked=over.checked.filter(id=>
+        !(over.lesson===-1 && ['h0','h1','h2','h3'].includes(id) || (over.plan===-1 || over.companion===-1) && id==='h4' ||
+          over.material===-1 && id==='h6'));
+      if(data.policy && data.policy!==Rules.Criteria.revision) {
+        if(over.review==='검토 완료')over.review='재검토';
+        if(over.confirmed)over.confirmed=over.confirmed.filter(t=>!t.includes('NEIS'));
+      }
       if (missing && over.review === '검토 완료') over.review = '재검토';
       const marks = Object.create(null);
       for (const [k, m] of Object.entries(f.marks)) {
         check(k.includes('|') && object(m) && string(m.memo) && typeof m.use === 'boolean');
         // 이전 버전의 용도가 불분명한 메모는 내부 기록으로만 복원한다.
         check(m.message === undefined || string(m.message));
-        marks[k] = { use:m.use, memo:m.memo, message:data.format===format && m.message || '', request:data.format===format && m.request === true, set:!!m.set };
+        if(m.decision){
+          const v=m.decision;
+          check(object(v) && ['미확인','직접 확인','보완','해당 없음','공동 협의','팀 검토','담당자 질의','회신 완료'].includes(v.state));
+          check(Object.entries(v).every(([a,b])=>['state','basis','query','reply','result','date','stamp'].includes(a) && string(b)));
+        }
+        if(m.decision && data.policy!==Rules.Criteria.revision)m.decision.stamp='';
+        marks[k] = { decision:m.decision, use:m.use, memo:m.memo, message:data.format===format && m.message || '', request:data.format===format && m.request === true, set:!!m.set };
       }
       check(f.draft === undefined || string(f.draft) && string(f.base));
       const prev = f.prev===undefined ? undefined : readComparison(f.prev,x);
@@ -164,7 +179,9 @@
         drafts.set(entry.key, { text: entry.text, base: entry.base });
       }
     }
-    return { accepted, skipped, drafts, legacy:data.format===previousFormat, draftsSkipped: data.drafts.length - drafts.size };
+    const agenda=data.agenda;
+    if(agenda)check(object(agenda) && string(agenda.roster) && agenda.roster.length<=50000 && string(agenda.meeting) && agenda.meeting.length<=40);
+    return { accepted, skipped, drafts, agenda, legacy:data.format===previousFormat, draftsSkipped: data.drafts.length - drafts.size };
   }
   function log(d, note) {
     const o = d.over;

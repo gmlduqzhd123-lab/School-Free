@@ -71,7 +71,7 @@ test('교육지원청과 연도가 일치해야 학교별로 합산한다', () =
 
 test('학기당 3개와 최소 10시간 기준 및 과목명 중복 범위', () => {
   const run = (...hs) => cross(hs.map((h,i) => ({ ...form('여수서초등학교', h), grade: 5, kind: 'new', name:'과목'+(i+1) })))[0];
-  assert.deepEqual(run(10, 10, 12).map((i) => i.id + i.level), ['xsumpass']);
-  assert.deepEqual(run(9, 23).map((i) => i.id + i.level), ['xsumcheck']);
-  assert.deepEqual(run(8, 8, 8, 8).map((i) => i.id + i.level), ['xmaxfix', 'xsumcheck']);
+  assert.deepEqual(run(10, 10, 12).map((i) => i.id + i.level), ['xsumpass','neischeck']);
+  assert.deepEqual(run(9, 23).map((i) => i.id + i.level), ['xsumpass']);
+  assert.deepEqual(run(8, 8, 8, 8).map((i) => i.id + i.level), ['xsumpass', 'xmaxfix']);
 });

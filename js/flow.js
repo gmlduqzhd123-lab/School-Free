@@ -22,6 +22,9 @@
     return [human.total && !human.left.length ? '직접 확인 완료' : '직접 확인', 'human'];
   }
   const tests = {
+    '담당자 회신 대기': d=>d.items.some(i=>Sheets.disposition(d,i)==='담당자 질의'),
+    '공동 협의': d=>d.items.some(i=>Sheets.joint(d,i)),
+    '미확인 항목 있음': d=>d.items.some(i=>i.level!=='pass' && ['미확인','재확인'].includes(Sheets.disposition(d,i))),
     '학교 확인 필요': needsSchool, '판정 보류': blocked, '수정 필요': (d) => has(d, 'fix'),
     '확인 필요': (d) => has(d, 'check'), '읽지 못함': (d) => has(d, 'unread'),
     '직접 확인': (d) => state(d)[1] === 'human', '직접 확인 남음': d=>Sheets.checks(d).left.length>0,
@@ -32,7 +35,7 @@
     const query = Extract.nos(filters.query).toLowerCase();
     return docs.filter((d) => {
       const x = d.res.info;
-      return (!filters.district || x.district === filters.district) &&
+      return (!filters.team || d.over.team===filters.team) && (!filters.district || x.district === filters.district) &&
         (!filters.grade || x.grade === Number(filters.grade)) &&
         (!query || Extract.nos([x.school, d.file, x.name, x.district, d.over.reviewer].join(' ')).toLowerCase().includes(query)) &&
         (!filters.status || tests[filters.status](d));
@@ -56,16 +59,13 @@
     const target = Rules.STD.weekHours[grade];
     const docs = list.filter((d) => d.res.info.grade === grade && d.res.info.sem === sem);
     if (!docs.length) return { target, total: null, text: '자료 없음', level: 'empty', docs };
-    const first = docs[0];
-    const uncertain = Policy.repeated(docs.map(d => d.res.info)) ||
-      docs.some(d => d.items.some(i => ['xname','courseDup','duplicate','xsum','split'].includes(i.id) && ['hold','fix'].includes(i.level)));
-    const valid = !uncertain && !!target && sem && !needsSchool(first) && docs.every((d) =>
-      key(d) === key(first) && Policy.hasName(d.res.info.name) && d.res.info.hours > 0);
-    if (!valid) return { target, total: null, text: '합계 보류', level: 'hold', docs };
-    const total = docs.reduce((a, d) => a + d.res.info.hours, 0), delta = total - target;
-    const limits = docs.length > Rules.STD.maxPerSemester || docs.some((d) => d.res.info.hours < Rules.STD.minHours);
-    const text = delta ? Math.abs(delta) + '시간 ' + (delta > 0 ? '초과' : '부족') : limits ? '개설 조건 확인' : '시수 충족';
-    return { target, total, text, level: delta || limits ? 'check' : 'pass', docs };
+    const data=Policy.semester(docs.map(d=>d.res.info),Rules.STD);
+    if (!data.valid || docs.some(d=>d.items.some(i=>['xname','courseDup','duplicate','xsum','split'].includes(i.id) && ['hold','fix'].includes(i.level))))
+      return {...data,total:null,delta:null,paths:[],text:'합계 보류',level:'hold',docs};
+    const {delta}=data;
+    const text=delta==null?'경로별 확인':delta ? Math.abs(delta)+'시간 '+(delta>0?'초과':'부족') :
+      data.reason?'연간 기준 확인':'시수 충족';
+    return {...data,text,level:delta!==0 || data.reason?'check':'pass',docs};
   }
   function totals(list) {
     const schools = new Set(), result = { forms:list.length, activities:0, courses:0, held:0, done:0, ready:0, submit:0, requested:0 };
@@ -93,12 +93,12 @@
     const t = term(fullGroup,grade,sem);
     const members = t.docs.filter(d=>group.includes(d));
     if (members.length === t.docs.length) return {...t, note:''};
-    const subtotal = t.total == null ? '보류' : members.reduce((sum,d)=>sum+d.res.info.hours,0)+'시간';
+    const subtotal = t.paths?.some(p=>p.path) ? t.paths.map(p=>p.path+' '+members.filter(d=>p.members.includes(d.res.info)).reduce((s,d)=>s+d.res.info.hours,0)+'시간').join(' / ') : t.total == null ? '보류' : members.reduce((sum,d)=>sum+d.res.info.hours,0)+'시간';
     return {...t,note:`범위 안 ${members.length}건 · 소계 ${subtotal} / 범위 밖 ${t.docs.length-members.length}건`};
   }
   function assignee(d) {
     const o=d.over;
-    return [o.reviewer || '미배정',o.reviewDate,o.round && o.round+'차'].filter(Boolean).join(' · ');
+    return [o.reviewer || '미배정',o.team,o.deadline && '기한 '+o.deadline,o.reviewDate,o.round && o.round+'차'].filter(Boolean).join(' · ');
   }
   return { totals, summary, full, scopedTerm, assignee, key, has, progress, needsSchool, blocked, state, tests, visible, scope, groups, term };
 });

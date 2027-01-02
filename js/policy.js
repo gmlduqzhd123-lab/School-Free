@@ -51,7 +51,31 @@
     if (!info.hours || !hasName(info.name)) hold('identity', '이름이나 운영 시수가 불분명합니다', '활동·과목명과 양수인 운영 시수를 확인하세요.');
     return items;
   }
-  function cross(list, STD, BASIS) {
+  // 공통분은 모든 이수 경로에 한 번씩만 넣는다. 개설 수와 학생 이수 수는 다른 값이다.
+  function semester(list, STD, limits=STD.limits) {
+    const x=list[0] || {}, target=STD.weekHours[x.grade], key=schoolKey(x);
+    const count=list.length, below=list.filter(a=>a.hours>0 && a.hours<STD.minHours);
+    const same=key && x.year===STD.year && target && [1,2].includes(x.sem) &&
+      list.every(a=>schoolKey(a)===key && x.grade===a.grade && a.sem===x.sem);
+    const unique=same && !repeated(list) && list.every(a=>hasName(a.name));
+    const defined=unique && list.every(a=>a.path!=='?' && Number.isSafeInteger(a.hours) && a.hours>0);
+    const groups=new Set(list.map(a=>a.path).filter(Boolean));
+    if (!groups.size) groups.add('');
+    const paths=defined ? [...groups].map(path=>{
+      const members=list.filter(a=>!a.path || a.path===path);
+      const total=members.reduce((sum,a)=>sum+a.hours,0);
+      return {path,count:members.length,total,delta:total-target,members};
+    }) : [];
+    const total=paths.length && paths.every(p=>p.total===paths[0].total) ? paths[0].total : null;
+    const annual=[...new Set(list.map(a=>a.annual).filter(n=>n && n!==target*34))];
+    const reason=annual.map(n=>'연간 '+n+'시간 ÷ 34주 · 순증과 끝수 처리 근거 확인').join(' / ');
+    const level=limit=>!unique || list.some(a=>a.path==='?')?'hold':limit!=null ?
+      (count>limit?'fix':'pass') : count>Math.max(...STD.candidates)?'fix':count>Math.min(...STD.candidates)?'check':'pass';
+    return {count,below,paths,target,total,delta:total==null ? null : total-target,reason,
+      valid:!!defined,opening:level(limits.open),registration:level(limits.neis)};
+  }
+
+  function cross(list, STD, BASIS, limits=STD.limits) {
     const out = list.map(() => []), terms = new Map(), names = new Map(), courses = new Map();
     function group(map, key, i) {
       const k = JSON.stringify(key);
@@ -77,20 +101,31 @@
         detail: ids.filter(j => j !== i).map(j => list[j].file).join(', '), basis:'지침 6쪽', how:'수정본 여부와 전국 과목명 중복을 에듀넷에서 확인하세요.'});
     }
     for (const ids of terms.values()) {
-      if (ids.length < 2) continue;
-      const forms = ids.map((i) => list[i]), { grade, sem } = forms[0], w = STD.weekHours[grade];
-      const prefix = `${grade}학년 ${sem}학기`, tooMany = ids.length > STD.maxPerSemester;
-      const duplicate = repeated(forms) || ids.some(i => out[i].length);
-      const valid = !duplicate && forms.every((x) => Number.isSafeInteger(x.hours) && x.hours > 0 && hasName(x.name));
-      const sum = valid ? forms.reduce((a, x) => a + x.hours, 0) : null;
-      const pass = valid && sum === w && !tooMany && forms.every((x) => x.hours >= STD.minHours);
-      const type = forms.every((x) => !x.kind || x.kind === 'activity') ? '활동' : '활동·과목';
-      const detail = forms.map((x) => `${x.name || '이름 미확인'} ${Number.isSafeInteger(x.hours) ? x.hours + '시간' : '시수 미확인'}`).join(' + ');
+      const forms=ids.map(i=>list[i]), {grade,sem}=forms[0], t=semester(forms,STD,limits);
+      const prefix=grade+'학년 '+sem+'학기', scope=JSON.stringify([schoolKey(forms[0]),grade,sem]);
+      const details=t.paths.map(p=>(p.path?'경로 '+p.path+' · ':'')+
+        p.members.map(a=>a.name+' '+a.hours+'시간').join(' + ')+' = '+p.total+'시간 ('+(p.delta>0?'+':'')+p.delta+')');
+      const uncertain=ids.some(i=>out[i].length) || !t.valid;
+      const agree=t.delta===0 && !uncertain;
+      const detail=uncertain ? '학교·이름·시수·중복 및 이수 경로 확인' : [...details,t.reason].filter(Boolean).join(' / ');
       for (const i of ids) {
-        if (tooMany) out[i].push({ level: 'fix', area, id: 'xmax', title: `${prefix} ${type}이 ${ids.length}개입니다`, detail, basis: BASIS.max, how: '한 학기 3개 이내로 줄입니다.' });
-        out[i].push({ level: !valid ? 'hold' : pass ? 'pass' : 'check', area, id: 'xsum',
-          count: ids.length, title: valid ? `${prefix} ${type} ${ids.length}개를 더하면 ${sum}시간입니다${pass ? '' : '(기준 ' + w + '시간)'}` : prefix + ' 합계를 판정할 수 없습니다' + (duplicate ? ' · 중복 후보' : ''),
-          detail, basis: BASIS.week, how: duplicate ? '중복 신청서와 수정본 여부를 확인하세요.' : !valid ? '모든 신청서의 이름과 운영 시수를 확인하세요.' : pass ? '' : '개별 시수, 개설 수와 학기별 1주 시수를 확인하세요.', clears: pass ? 'week' : null });
+        if (forms.length>1 || forms[0].path || t.reason) {
+          const level=uncertain?'hold':agree && !t.reason?'pass':'check';
+          out[i].push({level,area,id:'xsum',count:t.count,scope,observed:t.total,expected:t.target,delta:t.delta,
+            title:prefix+(uncertain?' 합계를 판정할 수 없습니다'+(repeated(forms)?' · 중복 후보':''):t.total==null?' 이수 경로별 시수가 다릅니다':
+              (t.paths.some(p=>p.path)?' 경로별 합계 ':' '+t.count+'개를 더하면 ')+t.total+'시간 · 기준 '+t.target+'시간'+(t.delta?' ('+(t.delta>0?'+':'')+t.delta+')':'')),
+            detail,basis:BASIS.week,how:level==='pass'?'':'같은 학기 이수 경로와 34주 기준을 확인하세요.',
+            clears:agree?'week':null});
+        }
+        if (t.opening==='fix') out[i].push({level:'fix',area,id:'xmax',scope,
+          title:prefix+' 개설 '+t.count+'건 · '+(limits.open==null?'2개·3개 두 기준 모두 초과':'상한 '+limits.open+'개 초과'),
+          detail,basis:BASIS.max,how:'수정본·선택 경로와 개설 수를 확인하세요.'});
+        if (t.opening==='check' || t.registration==='check' || limits.neis!=null && t.registration==='fix') {
+          out[i].push({level:t.registration==='fix'?'fix':'check',area,id:'neis',scope,
+            title:prefix+' 개설 '+t.count+'건 · 개설 수·NEIS 담당자 확인',detail:
+              '교육과정 '+(limits.open??'본문 3')+'개 / NEIS '+(limits.neis??'예시 2')+'개. 등록 가능 여부를 확인하세요.',
+            basis:BASIS.max,how:'관할 부서의 회신을 기록하세요.'});
+        }
       }
     }
     return out;
@@ -118,5 +153,5 @@
     const {before, after} = stages(kind,book);
     return [...before,...after];
   }
-  return { kinds, districts, nameKey, proof, repeated, hasSchool, hasName, identify, schoolKey, holds, cross, stages, requirements };
+  return { semester, kinds, districts, nameKey, proof, repeated, hasSchool, hasName, identify, schoolKey, holds, cross, stages, requirements };
 });

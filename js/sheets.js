@@ -29,15 +29,17 @@
       if (!host) continue;
       const g = group(host);
       totals[g] ??= 0;
-      const row = { subject, host, name: c, row: i, sum: 0, base: subject ? number(get('D' + i)) : null };
+      const row = { subject, host, name: c, row: i, values:{}, invalid:[], sum: 0, base: subject ? number(get('D' + i)) : null };
       for (const term of terms) {
         const addr = term.col + i, v = get(addr);
+        row.values[term.col]=sheet.formulas.has(addr)?null:number(v);
         if (sheet.formulas.has(addr) || (v && v !== '-' && number(v) == null)) {
+          row.invalid.push(term.col);
           problems.push(addr + '의 시수를 숫자로 확인하세요. 입력 칸 수식은 계산하지 않습니다.');
           missing = true;
           continue;
         }
-        if (subject && !v) missing = true;
+        if (subject && row.values[term.col]==null) missing = true;
         const h = number(v) || 0;
         if (h) filled = true;
         term.total += h;
@@ -66,7 +68,7 @@
     if (terms.some((t) => !t.year)) problems.push('학년도 머리글을 확인하세요.');
     if (terms[0].year && terms[2].year !== terms[0].year + 1) problems.push('두 학년의 학년도가 이어지지 않습니다.');
     if (!filled || missing) problems.push('교과별 학기 시수가 비어 있거나 일부 숫자를 읽지 못했습니다. 0시간은 0으로 표시하세요.');
-    if (!missing && filled) {
+    if (!missing && filled && terms[0].year && terms[2].year===terms[0].year+1) {
       // 지침의 음악 135시간 예시처럼 예술 합계가 맞아도 한 교과가 부족할 수 있다.
       for (const host of ['음악', '미술']) {
         const sum = rows.filter((r) => r.host === host).reduce((a, r) => a + r.sum, 0);
@@ -176,18 +178,22 @@
     if (s.example) add('hold','planExample','편성표에 예시 학교명·활동명이 남아 있습니다.');
     if (s.problems.length) add(s.incomplete || s.problems.some(t=>/범위\(|기준 .*적습니다/.test(t)) ? 'hold' : 'check', 'planRange', '엑셀 편성표에서 확인할 부분이 있습니다', s.problems.join(' / '));
     if (!t || s.incomplete) return items;
-    const relevant = peers.filter((p) => p.grade === info.grade && p.sem === info.sem);
+    const relevant = peers.filter(p=>p.grade===info.grade && p.sem===info.sem && Policy.schoolKey(p)===Policy.schoolKey(info));
+    const term=Policy.semester(relevant,STD);
     const total = relevant.reduce((a, p) => a + p.hours, 0);
     const cells = t.activities.map((a) => a.addr + ' ' + a.host + ' ' + a.hours + '시간').join(' + ');
-    const complete = relevant.every((x) => x.hours > 0 && Policy.hasName(x.name));
+    const complete = term.valid;
     if (!complete) add('hold', 'planSum', '같은 학기 신청서 중 이름 또는 시수가 비어 있습니다.');
+    else if(term.paths.some(p=>p.path))add('check','planSum','선택 경로별 시수와 편성표의 개설 합계를 구분하세요',term.paths.map(p=>p.path+' '+p.total+'시간').join(' / ')+' · 편성표 '+t.hours+'시간');
     else if (total !== t.hours) add('check', 'planSum', `신청서 합계 ${total}시간과 편성표 ${t.hours}시간이 다릅니다`, cells || t.col + '열의 학교자율시간 칸을 확인하세요.');
     const exact = t.activities.filter(a=>sameTitle(info,a));
     const a = exact.length === 1 ? exact[0] : null;
+    const other=s.terms.find(p=>p.year===info.year && p.grade===info.grade && p.sem!==info.sem && p.activities.some(v=>sameTitle(info,v)));
+    if(other)add(a?'fix':'check',a?'actsplit':'actsem',a?'편성표 두 학기에 같은 이름이 있습니다':'편성표의 다른 학기에 같은 이름이 있습니다',other.col+'열 · 학기와 동명 여부 확인');
     if (!a) add('hold', 'planName', '편성표에서 같은 이름의 행을 하나로 특정할 수 없습니다', cells || '활동명과 교과 편성 위치를 확인하세요.');
     else if (a.hours !== info.hours) add('fix', 'planHours', `${a.addr}의 ${a.hours}시간과 신청서 ${info.hours}시간이 다릅니다`, cells);
-    else if (!info.subjects?.includes(a.host)) add('hold', 'planHost', `${a.addr}의 편성 교과(${a.host})를 확인하세요`, '신청서 ' + (info.subjects || []).join(', '));
-    else if (!items.length) add('pass', 'planMatch', '편성 교과와 운영 시수, 학기 합계가 일치합니다', cells);
+    if (a && !info.subjects?.includes(a.host)) add('hold', 'planHost', `${a.addr}의 편성 교과(${a.host})를 확인하세요`, '신청서 ' + (info.subjects || []).join(', '));
+    else if (a && !items.length) add('pass', 'planMatch', '편성 교과와 운영 시수, 학기 합계가 일치합니다', cells);
     return items;
   }
   function parseParts(text) {
@@ -207,7 +213,7 @@
   }
   function stepsFor(d) {
     const list = Policy.stages(d.res.info.kind,d.over.book).before;
-    if (d.items.some(i=>i.id==='xsum' && i.level==='pass' && i.count===3)) list.push('학기당 3개 편성의 NEIS 입력 가능 여부 담당 부서 확인');
+    if (d.items.some(i=>i.id==='neis' || i.id==='xmax')) list.push('개설 수·NEIS 담당자 확인');
     return list;
   }
   // 한글 편성표에서 같은 학기 활동이 한 건이고 감축 총량도 맞을 때만 개별 신청서에 귀속한다.
@@ -223,6 +229,28 @@
       if (diff<0) parts.push([row.kind==='cSum'?'창체':row.subject,-diff]);
     }
     return parts.reduce((sum,p)=>sum+p[1],0)===info.hours ? parts : null;
+  }
+  const markKey=i=>i.id+'|'+i.title+(i.instance?'|'+i.instance:'');
+  const mark=(d,i)=>d.marks?.[markKey(i)];
+  const pendingStates=['공동 협의','팀 검토','담당자 질의'];
+  function disposition(d,i){
+    const a=mark(d,i)?.decision;
+    if(!a)return d.over.checked?.includes(i.id)?'직접 확인':'미확인';
+    if(a.stamp!==i.stamp || a.state==='회신 완료' && ![a.reply,a.result,a.date].every(v=>v?.trim()))return '재확인';
+    return a.state;
+  }
+  const joint=(d,i)=>pendingStates.includes(disposition(d,i));
+  const resolved=(d,i)=>['직접 확인','해당 없음','회신 완료'].includes(disposition(d,i)) &&
+    i.level==='check' && !!mark(d,i)?.decision?.basis?.trim() &&
+    (i.id!=='neis' || disposition(d,i)==='회신 완료');
+  function internalRows(d){
+    const x=d.res.info;
+    return d.items.filter(i=>i.id!=='blocking').map(i=>{
+      const state=disposition(d,i);
+      return [x.school,x.grade+'학년 '+x.sem+'학기',Policy.kinds[x.kind],i.id,i.title,
+        i.id==='courseDup'?'전국 명칭 대조 필요':i.observation||i.detail,i.where,i.basis,state,i.how,d.over.reviewer,d.over.team,
+        joint(d,i)?'공동 협의':state==='회신 완료'?'회신 완료':'',d.over.deadline];
+    });
   }
   function checks(d) {
     const items=d.items.filter(i=>i.level==='human');
@@ -240,6 +268,7 @@
     if (x.hours != null && x.hours < STD.minHours) why.push('최소 10시간 미달');
     if (x.grade <= 4 && (x.subjects?.includes('실과') || parts?.some(p=>p[0]==='실과'))) why.push('3~4학년 실과 시수 확인');
     for (const i of d.items) {
+      if (resolved(d,i))continue;
       if (['fix','check'].includes(i.level) && ['split','actsplit','xname','xmax','summaryHours','planHours','planSum','acthours','actsem','schyear','actname','acthost','range','art음악','art미술','schgrade','noact','min','bookUse',
         'subject','hourmix','cutmix','memo','note','cell','rowsum','diffsum','colsum','grand','bandsum','total','contentsum'].includes(i.id)) why.push(i.title);
     }
@@ -258,15 +287,25 @@
     if (!['공립','사립','국립'].includes(x.establishment)) why.push(x.establishment==='기관' ? '공식 취합 서식의 설립 구분 확인' : '설립 구분 누락');
     if (!d.over.materialUse) why.push('교재 활용 방안 누락');
     if (!total || total !== x.hours) why.push('확보 시수 누락 또는 불일치');
-    const issues = d.items.filter((i) => ['hold', 'fix', 'unread', 'check'].includes(i.level)).map((i) => i.title);
+    const issues = d.items.filter((i) => ['hold','fix','unread','check'].includes(i.level) && !i.advisory && !resolved(d,i)).map((i) => i.title);
     const steps = pending(d);
     const later = Policy.stages(x.kind,d.over.book).after.filter(t=>!d.over.confirmed?.includes(t));
     const reasons = [...why];
+    if(d.items.some(i=>joint(d,i)))reasons.push('공동 협의 미해결');
+    if(d.items.some(i=>['보완','재확인'].includes(disposition(d,i))))reasons.push('항목별 보완·재확인 필요');
+    if(x.path && (!d.over.pathBasis?.trim() || x.path==='?'))reasons.push('선택 이수 경로 근거 미확인');
+    if(d.cohort?.gaps.length && d.cohort.terms.some(t=>t.files.length) && !d.items.some(i=>i.id==='cohort' && resolved(d,i)))reasons.push('학년군 미확인 학기');
+    if(d.items.some(i=>i.id==='neis' && !resolved(d,i)))reasons.push('개설 수·NEIS 회신 근거 필요');
     if (issues.length) reasons.push('자동 지적 ' + issues.length + '건');
     if (steps.length) reasons.push('미확인 절차 ' + steps.length + '건');
     if (d.over.review !== '검토 완료') reasons.push('검토 미완료');
     if (!reasons.length && d.termSummary?.incomplete) reasons.push('같은 학기 다른 신청서 제출 준비 미완료');
     return {parts,total,why,issues,steps,later,reasons,ready: !why.length, submit: !reasons.length };
+  }
+  function subtotal(list,paths){
+    const sum=group=>group.reduce((s,a)=>s+a.res.info.hours,0);
+    if(!paths?.some(p=>p.path))return sum(list);
+    return paths.map(p=>p.path+' '+sum(list.filter(a=>p.members.includes(a.res.info)))).join('시간 / ');
   }
   function scopeNote(d,list) {
     const t=d.termSummary, x=d.res.info;
@@ -274,7 +313,7 @@
     const included = list.filter(a=>Policy.schoolKey(a.res.info)===Policy.schoolKey(x) &&
       a.res.info.grade===x.grade && a.res.info.sem===x.sem && readiness(a).ready);
     if (included.length===t.count) return '';
-    const sum=included.reduce((s,a)=>s+a.res.info.hours,0);
+    const sum=subtotal(included,t.paths);
     return '학교 학기 전체 '+(t.total==null?'합계 보류':t.total+'시간')+' · 이 파일 포함 '+included.length+'/'+t.count+'건, 소계 '+sum+'시간';
   }
   function report(docs, course) {
@@ -282,7 +321,7 @@
     const head = ['연번', '청명', '구분', '학교명', term + '명', '적용 학년 학기',
       ...Array.from({ length: 10 }, (_, i) => ['교과/창체 ' + (i + 1), '시수' + (i + 1)]).flat(), '시수계', '교과용도서 활용 방안', '비고'];
     const rows = [[STD.year + '학년도 학교자율시간 ' + title + '(학교용)'], [], head];
-    const review = [['파일', '청명', '학교명', '이름', '운영 학년도', '학년', '학기', '운영 시수', '상태', '확인할 내용', '신청 구분', '검토 상태', '제출 전 미확인 절차·서류', '확보 시수 입력값', '담당자', '검토일', '차수', '제출 준비', '검토 이력', '학기별 취합 범위', '제출·후속 미기록', '직접 확인 남은 항목']];
+    const review = [['파일', '청명', '학교명', '이름', '운영 학년도', '학년', '학기', '운영 시수', '상태', '확인할 내용', '신청 구분', '검토 상태', '제출 전 미확인 절차·서류', '확보 시수 입력값', '담당자', '검토일', '차수', '제출 준비', '검토 이력', '학기별 취합 범위', '제출·후속 미기록', '직접 확인 남은 항목','담당 팀','검토 기한','공동 협의 건수','내부 점검 항목 · 관측값 · 위치 · 근거 · 확인 · 조치','이수 경로','학년군 대조']];
     for (const d of docs) {
       const x = d.res.info;
       if ((x.kind !== 'activity') !== course) continue;
@@ -290,7 +329,9 @@
       const status = why.length ? '취합 제외' : issues.length ? '검토 필요' : '직접 확인';
       review.push([d.file, x.district, x.school, x.name, x.year, x.grade, x.sem, x.hours, status, [...why, ...issues].join(' / ').slice(0, 32000),
         Policy.kinds[x.kind], d.over.review || '검토 중', steps.join(' / '), d.over.parts, d.over.reviewer, d.over.reviewDate, d.over.round,
-        submit ? '완료' : reasons.join(' / '), (d.over.logs || []).join('\n').slice(-32000), scopeNote(d,docs), later.join(' / '), checks(d).left.map(i=>i.title).join(' / ')]);
+        submit ? '완료' : reasons.join(' / '), (d.over.logs || []).join('\n').slice(-32000), scopeNote(d,docs), later.join(' / '), checks(d).left.map(i=>i.title).join(' / '),d.over.team,d.over.deadline,
+        d.items.filter(i=>joint(d,i)).length,internalRows(d).map(r=>r.slice(3,10).filter(Boolean).join(' · ')).join('\n').slice(0,32000),
+        x.path||'공통',d.cohort?.rows.map(r=>r.name+' '+(r.total??(r.values.some(v=>v.after!=null)?'부분합 '+r.partial:'미확인'))).join(' / ')]);
       if (why.length) continue;
       const row = [rows.length - 2, x.district, x.establishment, x.school, x.name, x.grade + '학년 ' + x.sem + '학기', ...parts.flat()];
       row[26] = total; row[27] = d.over.materialUse; row[28] = issues.length ? status : '';
@@ -306,8 +347,8 @@
     return { count: rows.length - 3, skipped: review.length - 1 - (rows.length - 3), sheets: [
       { name: '학교용', rows, header: 3, widths },
       { name: '교육지원청용', rows: office, header: course ? 3 : 6, widths },
-      { name: '검토 내역', rows: review, header: 1, widths: [35, 12, 25, 32, 16, 9, 9, 12, 15, 88, 22, 14, 62, 38, 18, 16, 10, 45, 78, 55, 62, 55] },
+      { name: '검토 내역', rows: review, header: 1, widths: [35, 12, 25, 32, 16, 9, 9, 12, 15, 88, 22, 14, 62, 38, 18, 16, 10, 45, 78, 55, 62, 55, 16, 18, 14, 90, 12, 50] },
     ] };
   }
-  return { checks, reductions, scopeNote, distribute, critical, tasks:stepsFor, pending, load, plan, summary, compare, counterpart, rowProof, byTerm, parseParts, suggestedParts, readiness, report };
+  return { subtotal, markKey, mark,disposition,joint,resolved,internalRows,checks, reductions, scopeNote, distribute, critical, tasks:stepsFor, pending, load, plan, summary, compare, counterpart, rowProof, byTerm, parseParts, suggestedParts, readiness, report };
 });

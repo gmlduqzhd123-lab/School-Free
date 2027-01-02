@@ -81,7 +81,7 @@
       }
     }
   }
-  const keyOf = (i) => i.id + '|' + i.title;
+  const keyOf = Sheets.markKey;
   const st = (d, i) => (d.marks[keyOf(i)] ||= { use: i.level === 'fix', memo: '', message: '', request: false });
   const groupKey = (d) => Policy.schoolKey(d.res.info);
   const label = (d) => {
@@ -103,7 +103,10 @@
         const before = stateOf(d);
         if (key === 'summary') review.forgetImported(d);
         d.over[key] = -1;
-        delete d.over.checked;
+        if(d.over.checked){
+          const affected={lesson:['h0','h1','h2','h3'],plan:['h4'],companion:['h4'],summary:['h4'],material:['h6']};
+          d.over.checked=d.over.checked.filter(id=>!affected[key]?.includes(id));
+        }
         if (d.over.review === '검토 완료') { d.over.review = '재검토'; Records.log(d,'연결 자료 제거로 재검토'); }
         affected.push({d, before, after:stateOf(d)});
       }
@@ -203,12 +206,13 @@
     const idx = docs.indexOf(d);
     docs.splice(idx,1);
     // 화면에 보였다는 이유만으로 생긴 기본 메모가 이전 검토자의 선택을 덮지 않게 한다.
-    const edits=Object.entries(d.marks).filter(([,m])=>m.set || m.memo || m.message || m.request);
+    const edits=Object.entries(d.marks).filter(([,m])=>m.set || m.memo || m.message || m.request || m.decision);
     d.marks = {...structuredClone(old.marks),...Object.fromEntries(edits)};
     if (d.draft === undefined && old.draft !== undefined) Object.assign(d, {draft:old.draft,base:old.base});
     for (const k of Records.links) if (old.over[k] && !d.over[k]) {
       d.over[k] = old.over[k]; d.over[k+'School'] = old.over[k+'School'];
     }
+    for (const k of ['team','deadline','path','pathBasis']) if (old.over[k] && !d.over[k]) d.over[k]=old.over[k];
     d.over.review = '재검토';
     if (old.over.reviewer && !d.over.reviewer) d.over.reviewer = old.over.reviewer;
     d.over.logs = [...(old.over.logs || []),...(d.over.logs || [])];
@@ -228,6 +232,7 @@
     const targets = changed ? [changed] : docs;
     for (const d of targets) d.res = Rules.check(d.doc, d.over);
     for (const d of docs) if (d.over.lesson || d.over.checklist) d.res = Rules.check(review.assembled(d), d.over);
+    committee.prepare();
     const x = Rules.cross(docs.map((d) => ({ ...d.res.info, file: d.file })));
     docs.forEach((d, i) => {
       const drop = new Set(x[i].map((a) => a.clears).filter(Boolean));
@@ -238,7 +243,9 @@
         ...a, basis: '지침 11~14쪽 및 서식4·7', detail: a.detail.replace('이 활동', '이 과목'),
       }));
       const previous = d.items;
-      d.items = [...d.res.items.filter((a) => !drop.has(a.id)), ...x[i], ...extra, ...human];
+      d.items = [...d.res.items.filter((a) => !drop.has(a.id)), ...x[i], ...extra, ...human.map(h=>({...h}))];
+      committee.extend(d);
+      committee.decorate(d);
       const critical = Sheets.critical(d);
       if (critical.length && !d.items.some(i => i.level === 'hold')) d.items.push({level:'hold',area:'취합',id:'blocking',
         title:'필수 확인 항목이 남아 있습니다',detail:critical.join(' / '),how:'해당 원본과 대조하여 불일치를 먼저 해소하세요.'});
@@ -266,7 +273,7 @@
       const x=list[0].res.info, term=Flow.term(list,x.grade,x.sem);
       const ready=list.filter(d=>Sheets.readiness(d).ready);
       const summary={count:list.length,total:term.total, ready:ready.length,
-        subtotal:ready.reduce((a,d)=>a+d.res.info.hours,0), incomplete:list.some(d=>!Sheets.readiness(d).submit)};
+        paths:term.paths,subtotal:Sheets.subtotal(ready,term.paths), incomplete:list.some(d=>!Sheets.readiness(d).submit)};
       for (const d of list) d.termSummary=summary;
     }
     if (respectFilters && !desk.shown().includes(cur)) {
@@ -282,6 +289,7 @@
   // 입력 종료와 다음 버튼 클릭 사이에 대상 요소가 바뀌지 않도록 한다.
   let pointer = false, pending = false;
   document.addEventListener('pointerdown', () => { pointer = document.activeElement?.matches('#detail input[type=text]'); }, true);
+  const committee=createCommittee({el,button,docs,sheets,review,reports,st,notify,refresh:()=>{touch(); recheck();}});
   function release() {
     pointer = false;
     if (pending) setTimeout(() => { if (pending) render(); }, 0);
@@ -548,12 +556,14 @@
     overview.tabIndex=-1;
     const openPanel = panel => { panel.open=true; jump(panel.firstChild); };
     const flag = (text,level,action,title) => el('button',{type:'button',className:'tag t-'+level,title,on:{click:action}},text);
+    const analysis=committee.panel(d,term);
     const flags = el('div',{className:'reviewFlags'},
-      el('strong',{className:'ownHours'},(x.kind==='activity'?'이 활동 ':'이 과목 ')+(x.hours?x.hours+'시간':'시수 미확인')),
-      flag(term.total==null ? '학기 합산 보류' : '학기 '+term.total+'/'+term.target+'시간 · '+term.text,term.level==='empty'?'human':term.level,
+      el('strong',{className:'ownHours'},(x.kind==='activity'?'이 활동 ':'이 과목 ')+(x.hours!=null?x.hours+'시간':'시수 미확인')),
+      flag(term.total==null ? (term.paths?.length?'경로별 시수 확인':'학기 합산 보류') : '학기 '+term.total+'/'+term.target+'시간 · '+term.text,term.level==='empty'?'human':term.level,
         ()=>jump(overview),'시수 계산 보기'),
       flag(status.steps.length?'절차 '+status.steps.length+'건 남음':'절차 확인 완료',status.steps.length?'check':'pass',
         ()=>openPanel(controls.manual),'제출 전 절차와 후속 기록 보기'),
+      flag('근거·연계표','human',()=>openPanel(analysis),'차시·성취수준과 학년군 표 보기'),
       flag(status.submit?'제출 준비 완료':status.ready?'제출 전 확인':'취합 제외 사유',status.submit?'pass':'human',
         ()=>openPanel(status.ready?controls.manual:controls.sources),status.reasons.join(' · ') || '제출 기록 보기'));
     const humanProgress = tab==='human' && el('div',{className:'humanProgress'},
@@ -566,7 +576,7 @@
     const extra=el('section',{className:'fileSettings','aria-label':'신청서 관리'},
       nav,links,assignment,prep);
     if (matchMedia('(max-width:760px)').matches) links.prepend(reviewState);
-    const nodes = [head,priority,fields,differences,stats,grid,extra];
+    const nodes = [head,priority,fields,differences,stats,grid,analysis,extra];
     $('#reviewMain').replaceChildren(...nodes.flat().filter(Boolean));
     $('#reviewMain').tabIndex=-1;
     updateCount();
@@ -651,10 +661,19 @@
         button('검토로 돌아가기',reports.close,'main');
       const foot=el('div',{className:'compareBottom'},canPick && el('label',{},
         el('input',{type:'checkbox',checked:s.use,on:{change:e=>changePick(d,i,e.target.checked)}}),'의견서에 넣기'),finish);
+      const originals=(i.kids||[i]).filter(v=>v.originals).flatMap(v=>v.originals.map((line,j)=>{
+        const other=v.originals[1-j];
+        let a=0,b=0;
+        while(a<line.length && line[a]===other[a])a++;
+        while(b<line.length-a && b<other.length-a && line[line.length-1-b]===other[other.length-1-b])b++;
+        const end=line.length-b;
+        return el('p',{className:'sourceDiff'},el('b',{},j?v.sourceLabel:'성취기준 원문'),'　',line.slice(0,a),
+          el('mark',{},line.slice(a,end)||'∅'),line.slice(end));
+      }));
       const ref=el('section',{className:'ref'},nav,
         el('div',{className:'compareBody'},
           el('div',{className:'row'},badge(LV[i.level],i.level),el('span',{className:'hint'},i.area)),
-          el('h3',{},i.title),pair,i.detail && el('p',{},i.detail),i.how && el('p',{className:'how'},i.how),
+          el('h3',{},i.title),pair,originals,i.detail && el('p',{},i.detail),i.how && el('p',{className:'how'},i.how),
           i.kids && el('details',{},el('summary',{},'함께 어긋난 곳 '+i.kids.length+'개'),el('ul',{},i.kids.map(k=>el('li',{},k.title)))),
           (i.where || i.basis) && el('p',{className:'basis'},resultIcon('book',17),[i.where,i.basis].filter(Boolean).join(' · ')),
           canPick && editor),foot);
@@ -707,10 +726,12 @@
           'data-focus':'human-'+i.id,on:{change:e=>{
             const ids=new Set(d.over.checked || []);
             if (e.target.checked) ids.add(i.id); else ids.delete(i.id);
+            if(s.decision && !Sheets.joint(d,i)) s.decision.state=e.target.checked?'직접 확인':'미확인';
             d.over.checked=[...ids];
             Records.log(d,'직접 확인 '+(e.target.checked?'완료':'해제')+' · '+i.title);
             touch(); render(); focusOn('human-'+i.id);
           }}}),'직접 확인 완료'),
+      i.level !== 'pass' && committee.action(d,i,message),
       i.level !== 'pass' && el('div', { className:'notes' },
         note('memo','내부 메모',memo),
         note('message','학교 전달 문구',message,i.level !== 'human' &&
@@ -735,7 +756,7 @@
     if (d.diff) { const c = told(d); L.push('[지난 검토와 비교]', c.line, ...c.fixed.map((i) => `   - 고쳐짐: ${i.title}`), ...c.unknown.map((i) => `   - 확인하지 못함: ${i.title}`), ''); }
     for (const [t, ls] of PART) {
       const its = picked(d, ls).filter((i) => !skip || !skip.has(i)); if (!its.length) continue;
-      L.push(`[${t}]`); its.forEach((i, n) => { const m = st(d, i).message.trim(); L.push(...entry(n + 1, i, m ? [m] : [], mark(d, i))); }); L.push('');
+      L.push(`[${t}]`); its.forEach((i, n) => { const m = Sheets.joint(d,i) ? '' : st(d, i).message.trim(); L.push(...entry(n + 1, i, m ? [m] : [], mark(d, i))); }); L.push('');
     }
     if (!picked(d, ['fix', 'check', 'unread', 'hold', 'human']).length) L.push(any(d) ? '의견서에 넣은 항목이 없습니다.' : '자동 점검에서 찾은 수정 사항이 없습니다.');
     else if (skip && skip.size && !L.length) L.push('위의 공통 사항 말고는 없습니다.');
@@ -763,7 +784,7 @@
     const common = [...seen.values()].filter((v) => new Set(v.map(([d]) => d)).size > 1);
     if (common.length) {
       L.push('■ 여러 신청서에 똑같이 있는 곳');
-      common.forEach((v, n) => { v.forEach(([, i]) => skip.add(i)); L.push(...entry(n + 1, v[0][1], [...new Set(v.map(([d, i]) => st(d, i).message.trim()).filter(Boolean))], ` (${v.map(([d]) => (d.res.info.grade ? d.res.info.grade + '학년' : d.res.info.name)).join(', ')})`)); });
+      common.forEach((v, n) => { v.forEach(([, i]) => skip.add(i)); L.push(...entry(n + 1, v[0][1], [...new Set(v.map(([d, i]) => (Sheets.joint(d,i)?'':st(d, i).message.trim())).filter(Boolean))], ` (${v.map(([d]) => (d.res.info.grade ? d.res.info.grade + '학년' : d.res.info.name)).join(', ')})`)); });
       L.push('');
     }
     for (const d of list) L.push(`■ ${nm(d)}`, d.draft === undefined ? bodyOf(d, new Set(picked(d, ['fix', 'check', 'unread', 'hold']).filter((i) => skip.has(i)))) : d.draft.replace(titleOf(d), '').trim(), '');
@@ -843,7 +864,7 @@
       $('#file').focus({preventScroll:true});
     }
   };
-  const vault=createVault({el,docs,sheets,reports,notify,version:'2027학년도 v13',snapshot:()=>Records.snapshot(docs,sheets,school),restore:restoreRecord,
+  const vault=createVault({el,docs,sheets,reports,notify,version:'2027학년도 v14',snapshot:()=>Records.snapshot(docs,sheets,school),restore:restoreRecord,
     onDownload(current) {
       if (current) dirty=false;
       savedAt=new Date().toLocaleTimeString('ko-KR');
@@ -867,7 +888,8 @@
       const act = button('일치하는 기록 적용', () => {
         const previous = plan.accepted.map(({d})=>({d,before:stateOf(d)}));
         const keys = new Set(plan.accepted.flatMap(a => [groupKey(a.d), Policy.schoolKey(a.info)]).filter(Boolean));
-        const oldDrafts = new Map(school);
+        const oldDrafts = new Map(school), oldAgenda=docs.agenda;
+        if(plan.agenda)docs.agenda=plan.agenda;
         for (const k of keys) school.delete(k);
         for (const a of plan.accepted) {
           Object.assign(a.d, a.values);
@@ -882,6 +904,7 @@
         for (const a of previous) a.after = stateOf(a.d);
         remember('검토 기록 적용', () => {
           if (previous.some(a => !docs.includes(a.d))) return false;
+          if (docs.agenda===plan.agenda) docs.agenda=oldAgenda;
           for (const a of previous) restoreChange(a.d, a.before, a.after);
           for (const k of keys) if (sameState(school.get(k),plan.drafts.get(k))) {
             if (oldDrafts.has(k)) school.set(k,oldDrafts.get(k)); else school.delete(k);
@@ -960,13 +983,15 @@
   function resetAll() {
     if (busy) return notify('파일을 다 읽은 뒤에 목록을 비울 수 있습니다.');
     const n = docs.length;
-    const removed = docs.slice(), materials = sheets.slice(), drafts = new Map(school), active = cur;
+    const removed = docs.slice(), materials = sheets.slice(), drafts = new Map(school), active = cur, agenda=docs.agenda;
     remember('모두 비우기 · 신청서 ' + n + '건', () => {
       if (docs.some(d=>removed.some(r=>d.hash && d.hash===r.hash)) || sheets.some(s=>materials.some(r=>s.hash===r.hash && s.name===r.name))) return false;
+      docs.agenda ||= agenda;
       docs.unshift(...removed); sheets.unshift(...materials);
       for (const [k,v] of drafts) if (!school.has(k)) school.set(k,v);
       cur = active; return true;
     });
+    delete docs.agenda;
     docs.length = 0; sheets.length = 0; cur = null; school.clear();
     dirty = false; savedAt=''; showState(); scheduleBackup();
     render();

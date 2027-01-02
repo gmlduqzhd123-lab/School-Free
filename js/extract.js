@@ -33,7 +33,7 @@
         if (b.type === 'p') { if (b.text.trim()) paras.push({ text: b.text, order, table }); }
         else {
           const t = Object.assign({}, b, { order, parent: table });
-          for (const c of t.cells) { c.text = cellText(c, false); c.key = dots(c.text); }
+          for (const c of t.cells) { c.text = cellText(c, false); c.location = '표 '+(tables.length+1)+' · '+(c.row+1)+'행 '+(c.col+1)+'열'; c.key = dots(c.text); }
           t.g = grid(t); t.key = t.cells.map((c) => c.key).join('|');
           tables.push(t);
           for (const c of t.cells) go(c.blocks, t);
@@ -118,10 +118,11 @@
   }
 
   /* ---------- 성취기준 코드 ---------- */
-  const CODE = /\[?\s*(\d)\s*([가-힣]{1,6})\s*(\d{1,2})\s*[-‐‑–—−]\s*(\d{1,2})\s*\]?/g;
+  const CODE = /\[?\s*(\d)\s*([가-힣](?:\s*[가-힣]){0,5})\s*(\d{1,2})\s*[-‐‑–—−]\s*(\d{1,2})\s*\]?/g;
   function codes(text) {
     const out = []; let m; CODE.lastIndex = 0;
     while ((m = CODE.exec(text))) {
+      m[2]=nos(m[2]).normalize('NFC');
       if (/^(학년|월|차시|시간|단원|학기|명|개)/.test(m[2])) continue;
       out.push({ raw: m[0].trim(), code: `[${m[1]}${m[2]}${m[3].padStart(2, '0')}-${m[4].padStart(2, '0')}]`, grade: +m[1], letters: m[2], area: +m[3], no: +m[4],
         at: m.index, end: m.index + m[0].length, bracket: /^\[.*\]$/.test(m[0].trim()), tidy: /^\[\d[가-힣]+\d\d-\d\d\]$/.test(m[0].trim()) });
@@ -143,7 +144,8 @@
       else if (/^(학습|활동)?주제(명)?$|^제재$/.test(k)) o.topic ??= i;
       else if (/^(주요)?(학습|활동|교육)?(내용|활동)(및활동)?$|학습내용/.test(k)) o.content ??= i;
       else if (/^비고$|^자료/.test(k)) o.note ??= i;
-      else if (/^(평가)?시기$/.test(k)) o.when ??= i;
+      else if (/^(평가과제|과제명|평가내용|평가요소)$/.test(k)) o.task ??= i;
+      else if (/^(지도|수업|운영|평가)?시기$/.test(k)) o.when ??= i;
       else if (/수업·?평가방법|수업방법|주안점/.test(k)) o.how ??= i;
       else if (/^(성취수준|평가기준|수준)$/.test(k)) { o.level ??= i; o.levelSpan ??= c.cs; }
       else if (/^(평가)?방법$/.test(k)) o.method ??= i;
@@ -152,11 +154,16 @@
   }
   function parseLesson(s) {
     const x = nos(s).replace(/차시|시간|\(|\)/g, '');
-    const m = /^(\d+)(?:[~\-–∼～〜,·](\d+))?(?:[\/／](\d+))?$/.exec(x);
-    if (m) return { from: +m[1], to: m[2] ? +m[2] : +m[1], total: m[3] ? +m[3] : null };
-    const list = /^(\d+(?:[,·]\d+)+)(?:[\/／](\d+))?$/.exec(x);
-    if (list) { const a = list[1].split(/[,·]/).map(Number); return { from: a[0], to: a[a.length - 1], total: list[2] ? +list[2] : null }; }
-    return null;
+    const m=/^([\d~\-–∼～〜,·]+)(?:[\/／](\d+))?$/.exec(x);
+    if (!m || x.length>2000) return null;
+    const ranges=[];
+    for (const part of m[1].split(/[,·]/)) {
+      const pair=/^(\d+)(?:[~\-–∼～〜](\d+))?$/.exec(part);
+      if (!pair) return null;
+      ranges.push([+pair[1],+(pair[2]||pair[1])]);
+    }
+    const total=m[2]===undefined?null:+m[2];
+    return {from:ranges[0][0],to:ranges.at(-1)[1],ranges,total};
   }
   function unitPlan(L) {
     const rows = []; let prev = null, found = false; const odd = [];
@@ -168,10 +175,10 @@
       found = true; prev = { cols: t.cols, map: cols };
       const seen = new Set();
       for (let r = hr + 1; r < t.rows; r++) {
-        const lc = t.g[r][cols.lesson]; if (!lc || seen.has(lc)) continue; seen.add(lc);
+        const lc = t.g[r][cols.lesson]; if (!lc || isUnitHead(lc.key) || seen.has(lc)) continue; seen.add(lc);
         const at = (k) => (cols[k] === undefined || !t.g[r][cols[k]] ? '' : t.g[r][cols[k]].text);
         const span = (k) => { if (cols[k] === undefined) return ''; const s = new Set(); for (let q = r; q < Math.min(t.rows, lc.row + lc.rs); q++) if (t.g[q][cols[k]]) s.add(t.g[q][cols[k]]); return [...s].map((c) => c.text).join('\n'); };
-        const row = { lesson: parseLesson(lc.text), lessonText: flat(lc.text), unit: flat(at('unit')), std: at('std'), stdCell: cols.std === undefined ? null : t.g[r][cols.std], topic: flat(at('topic')), content: span('content'), note: flat(span('note')) };
+        const row = { location:lc.location, timing:at('when'), lesson: parseLesson(lc.text), lessonText: flat(lc.text), unit: flat(at('unit')), std: at('std'), stdCell: cols.std === undefined ? null : t.g[r][cols.std], topic: flat(at('topic')), content: span('content'), note: flat(span('note')) };
         if (!row.lesson && !row.lessonText && !row.topic && !row.content.trim()) continue;
         row.codes = codes(row.std).filter((c) => c.letters.length > 1);
         if (!row.lesson) odd.push(row);
@@ -181,12 +188,12 @@
     if (!found) return null;
     // 차시 칸에 순번 대신 시수(2, 2, 3 …)를 적은 경우를 가린다
     const ok = rows.filter((r) => r.lesson);
-    const single = ok.length > 2 && ok.every((r) => r.lesson.from === r.lesson.to && !r.lesson.total);
+    const single = ok.length > 2 && ok.every((r) => r.lesson.ranges.length===1 && r.lesson.from === r.lesson.to && r.lesson.total==null);
     const seq = ok.every((r, i) => !i || r.lesson.from === ok[i - 1].lesson.from + 1);
     let mode = 'order';
-    if (single && !seq && !(ok[0].lesson.from === 1 && ok.every((r, i) => !i || r.lesson.from > ok[i - 1].lesson.from))) {
+    if (single && !seq && ok.every(r=>r.lesson.from>0 && r.lesson.from<=10) && new Set(ok.map(r=>r.lesson.from)).size<=Math.ceil(ok.length/2) && ok.length>3) {
       mode = 'count'; let n = 0;
-      for (const r of ok) { const k = r.lesson.from; r.lesson = { from: n + 1, to: n + k, total: null }; n += k; }
+      for (const r of ok) { const k = r.lesson.from; r.lesson = { from: n + 1, to: n + k, ranges:[[n+1,n+k]], total: null }; n += k; }
     }
     return { rows, odd, mode };
   }
@@ -202,25 +209,38 @@
       found = true; prev = { cols: t.cols, map: cols };
       const seen = new Map();
       for (let r = hr + 1; r < t.rows; r++) {
-        const sc = t.g[r][cols.std]; if (!sc) continue;
+        const sc = t.g[r][cols.std]; if (!sc || sc.key==='성취기준') continue;
         let it = seen.get(sc);
         const at = (k) => (cols[k] === undefined || !t.g[r][cols[k]] ? '' : t.g[r][cols[k]].text);
         if (!it) {
           if (!t.g[r].some((c) => c && c.key)) continue;
           const cs = codes(sc.text), lm = /(\d+)\s*(?:[~\-–∼～]\s*(\d+)\s*)?차시/.exec(sc.text);
-          it = { codes: cs, std: sc.text, when: flat(at('when')), how: at('how'), method: flat(at('method')), levels: [], lesson: lm ? { from: +lm[1], to: +(lm[2] || lm[1]) } : null };
+          it = { task:flat(at('task')), rowCount:0, location:sc.location, codes: cs, std: sc.text, when: flat(at('when')), how: at('how'), method: flat(at('method')), levels: [], lesson: lm ? { from: +lm[1], to: +(lm[2] || lm[1]) } : null };
           it.statement = cs.length ? statement(sc.text.slice(cs[cs.length - 1].end)) : statement(sc.text);
           const w = nos(it.when), wm = /(\d{1,2})월(?:(\d)주)?/.exec(w); it.month = wm ? +wm[1] : null; it.week = wm && wm[2] ? +wm[2] : null;
           seen.set(sc, it); items.push(it);
         }
-        for (let k = cols.level; k < t.cols; k++) {
-          const c = t.g[r][k]; if (!c || c.row !== r || !LV.test(c.key)) continue;
-          const n = t.g[r][c.col + c.cs]; it.levels.push({ lv: c.key, text: n && !(cols.method !== undefined && n.col === cols.method) ? flat(n.text) : '' }); break;
-        }
-        // 한 칸에 'A: …' 식으로 쓴 경우
-        if (!it.levels.length && !it.inline) {
-          const x = at('level').split('\n').map((s) => /^\s*[\[(]?(A|B|C|상|중|하)[\])]?\s*[:：.)\s]\s*(.+)$/.exec(s)).filter(Boolean);
-          if (x.length > 1) { it.inline = true; it.levels = x.map((m) => ({ lv: m[1], text: flat(m[2]) })); }
+        it.rowCount++;
+        const levelCell=t.g[r][cols.level];
+        const ref=levelCell?.location;
+        if (levelCell && levelCell.row!==r) continue;
+        // 통합 과제의 수준 묶음은 코드가 실제로 적힌 경우에만 분리한다.
+        const add=(lv,text,code,location=ref)=>it.levels.push({lv,text:flat(text),code,location});
+        if (levelCell && LV.test(levelCell.key)) {
+          const n=t.g[r][levelCell.col+levelCell.cs];
+          const value=n && n.col!==cols.method ? n.text : '';
+          const marked=codes(value);
+          if (marked.length) marked.forEach((c,j)=>add(levelCell.key,value.slice(c.end,marked[j+1]?.at),c.code,n.location));
+          else add(levelCell.key,value,undefined,n?.location);
+        } else if (levelCell?.text) {
+          const raw=levelCell.text;
+          const inline=(s,code)=>{
+            const labels=[...s.matchAll(/(?:^|[\n;\/|]|\s+(?=[ABC상중하][:：]))\s*[\[(]?(A|B|C|상|중|하)[\])]?(?:\s*[:：.)]|[ \t]+|(?=\n|$))/gm)];
+            labels.forEach((m,j)=>add(m[1],s.slice(m.index+m[0].length,labels[j+1]?.index),code));
+          };
+          const parts=codes(raw);
+          if (!parts.length) inline(raw);
+          else parts.forEach((c,j)=>inline(raw.slice(c.end,parts[j+1]?.at),c.code));
         }
       }
     }
@@ -238,34 +258,77 @@
         cs.forEach((k, i) => {
           let s = statement(c.text.slice(k.end, i + 1 < cs.length ? cs[i + 1].at : undefined));
           if (s.length < 5) { const n = t.g[c.row][c.col + c.cs]; if (n) s = statement(n.text); }
-          if (/다\.?$|다\.\s*\S{0,12}$/.test(s) && s.length > 8) out.push(Object.assign(k, { text: s, order: t.order }));
+          if (/다\.?$|다\.\s*\S{0,12}$/.test(s) && s.length > 8) out.push(Object.assign(k, { text: s, order: t.order, location:c.location }));
         });
       }
     }
     for (const p of L.paras) if (!p.table) {
       if (/성취기준\(예\)/.test(nos(p.text))) continue;
       const cs = codes(p.text); if (cs.length !== 1) continue;
-      const s = statement(p.text.slice(cs[0].end)); if (/다\.?$/.test(s) && s.length > 8) out.push(Object.assign(cs[0], { text: s, order: p.order }));
+      const s = statement(p.text.slice(cs[0].end)); if (/다\.?$/.test(s) && s.length > 8) out.push(Object.assign(cs[0], { text: s, order: p.order, location:'문단 '+(L.paras.indexOf(p)+1) }));
     }
     return out.sort((a, b) => a.order - b.order);
   }
   function system(L) {
-    const t = L.tables.find((x) => x.cells.some((c) => /^핵심아이디어$/.test(c.key)) && x.cells.some((c) => /^내용요소$/.test(c.key))) || L.tables.find((x) => x.cells.some((c) => /^내용요소$/.test(c.key)));
-    if (!t) return null;
-    const o = { ideas: [], cats: {} };
-    const h = t.cells.find((c) => /^핵심아이디어$/.test(c.key));
-    if (h) {
-      const b = t.g[h.row + h.rs] && t.g[h.row + h.rs][h.col], r = t.g[h.row][h.col + h.cs];
-      const src = b && !/^범주$/.test(b.key) ? b : r;
-      if (src) o.ideas = src.text.split('\n').map(flat).filter((s) => s.length > 5);
+    const categories=['지식·이해','과정·기능','가치·태도'];
+    const category=c=>categories.find(k=>c?.key.replaceAll('·','').includes(k.replaceAll('·','')) && c.key.length<35);
+    const isHeader=c=>/^(내용요소|범주|영역|내용영역|영역범주|범주영역|핵심아이디어)$/.test(c?.key);
+    const start=L.tables.findIndex(t=>t.cells.some(c=>/^(핵심아이디어|내용요소|영역범주|범주영역)$/.test(c.key)) ||
+      t.cells.some(c=>/^(내용)?영역$/.test(c.key)) && t.cells.some(category));
+    if(start<0) return null;
+    const o={ideas:[],cats:Object.fromEntries(categories.map(k=>[k,null])),domains:[],aliases:[],locations:{},domainState:'미표기'};
+    const addDomain=c=>{
+      if (!c || isHeader(c) || category(c)) return;
+      const name=flat(c.text);
+      if (!name || o.domains.some(v=>v.name===name)) return;
+      const id=/^(?:제|\()?(\d{1,2})(?:[.영역)]|\s)/.exec(name);
+      o.domains.push({name,no:id?+id[1]:o.domains.length+1,location:c.location});
+    };
+    for(let i=start;i<L.tables.length;i++){
+      const t=L.tables[i], labels=t.cells.filter(category);
+      if(i>start && (!labels.length && !t.cells.some(c=>c.key==='내용요소') ||
+        t.cells.some(c=>/성취기준|시수|평가지표/.test(c.key)))) break;
+      const cells=(row)=>[...new Set((t.g[row]||[]).filter(Boolean))];
+      const idea=t.cells.find(c=>c.key==='핵심아이디어');
+      if(idea){
+        const right=cells(idea.row).filter(c=>c.col>=idea.col+idea.cs && !isHeader(c));
+        const list=right.length?right:cells(idea.row+idea.rs).filter(c=>!isHeader(c));
+        o.ideas.push(...list.flatMap(c=>c.text.split('\n').map(flat).filter(Boolean)));
+        o.locations.ideas=idea.location;
+      }
+      const head=t.cells.find(c=>/^(내용영역|영역|영역범주|범주영역)$/.test(c.key));
+      const horizontal=labels.length>1 && labels.every(c=>c.row===labels[0].row);
+      if(head){
+        o.domainState='미인식';
+        if(horizontal) {
+          for(let r=labels[0].row+1;r<t.rows;r++) addDomain(t.g[r][head.col]);
+        } else {
+          const boundary=Math.min(...labels.map(c=>c.row),t.rows);
+          for(let r=head.row;r<Math.min(boundary,head.row+3);r++)
+            for(const c of cells(r)) if(c.col>=head.col+head.cs) addDomain(c);
+          if(!o.domains.length && labels.some(c=>c.col>head.col))
+            for(const c of labels) addDomain(t.g[c.row][head.col]);
+        }
+      }
+      for(const c of labels){
+        const key=category(c), data=new Set();
+        if(horizontal){
+          for(let r=c.row+c.rs;r<t.rows;r++) data.add(t.g[r][c.col]);
+        } else for(let r=c.row;r<c.row+c.rs;r++){
+          for(const a of cells(r))if(a.col>=c.col+c.cs)data.add(a);
+        }
+        const value=[...data].filter(v=>v && !isHeader(v) && !labels.includes(v)).map(a=>a.text.trim()).filter(Boolean).join('\n');
+        o.cats[key]=[o.cats[key],value].filter(Boolean).join('\n');
+        o.locations[key]=c.location;
+      }
+      const h=t.cells.find(c=>c.key==='범주'||c.key==='영역범주');
+      if(h && !horizontal)for(let r=h.row+h.rs;r<t.rows;r++){
+        const c=t.g[r][h.col];
+        if(c?.key && c.row===r && !isHeader(c) && !category(c) && !o.domains.some(v=>v.name===flat(c.text)))
+          o.aliases.push(flat(c.text));
+      }
     }
-    for (const [k, re] of [['지식·이해', /지식·?이해/], ['과정·기능', /과정·?기능/], ['가치·태도', /가치·?태도/]]) {
-      const c = t.cells.find((x) => re.test(x.key)); if (!c) { o.cats[k] = null; continue; }
-      const xs = []; for (let i = c.col + c.cs; i < t.cols; i++) { const x = t.g[c.row][i]; if (x && !xs.includes(x)) xs.push(x); }
-      let txt = xs.map((x) => x.text).join('\n').trim();
-      if (!txt) { const d = t.g[c.row + c.rs] && t.g[c.row + c.rs][c.col]; if (d) txt = d.text.trim(); }
-      o.cats[k] = txt;
-    }
+    if(o.domains.length)o.domainState='확인';
     return o;
   }
 
@@ -298,8 +361,8 @@
     }).filter((b) => b.sem[1].hours !== undefined && b.sem[2].hours !== undefined);
     if (!blocks.length) return null;
     const left = heads[0].col, last = heads[heads.length - 1].col + heads[heads.length - 1].cs;
-    const val = (r, k) => { if (k === undefined) return null; const c = t.g[r][k]; if (!c) return null; const s = c.key; if (!s) return null; if (/^[-·–]$/.test(s)) return 0; return num(s); };
-    const rows = []; let group = null;
+    const val = (r, k) => { if (k === undefined) return null; const c = t.g[r][k]; if (!c) return null; const s = c.key; if (!s) return null; if (/^[-·–]$/.test(s)) return null; return /^[+−△▲-]?[\d,]+(?:시간)?$/.test(s)? num(s):null; };
+    const rows = []; let group = null, subject=null;
     for (let r = first; r < t.rows; r++) {
       const labels = []; for (let k = 0; k < left; k++) { const c = t.g[r][k]; if (c && c.key && !labels.includes(c) && !/^[\d,(±+~∼～\-·–]/.test(c.key)) labels.push(c); }
       if (!labels.length) continue;
@@ -308,15 +371,21 @@
       if (/소계|합계|^계$/.test(name)) row.kind = /창/.test(all) ? 'cSum' : 'sum';
       else if (/(연간|총).*수업/.test(name) || /(연간|총).*시간/.test(name)) row.kind = 'grand';
       else if (/자율|동아리|진로|봉사/.test(name) && /창/.test(all)) row.kind = 'creative';
-      else if (GROUPS[name]) { row.kind = 'subject'; row.subject = name; group = GROUPS[name]; row.group = group; }
+      else if (GROUPS[name]) { row.kind = 'subject'; row.subject = name; subject=name; group = GROUPS[name]; row.group = group; }
       else if (/창/.test(all)) row.kind = 'creative';
       else {
         row.kind = 'activity';
         const lab = labels.slice(0, -1).map((c) => c.key).join('|');
         const g = SUBJECTS.find((s) => lab.includes(s)); row.group = g ? GROUPS[g] : /예술/.test(lab) ? '예술' : group;
-        if (labels.length > 1) row.host = GROUPS[labels[labels.length - 2].key] ? labels[labels.length - 2].key : null;
+        row.host = labels.length>1 ? (GROUPS[labels.at(-2).key] ? labels.at(-2).key : null) : subject;
+        row.location=labels.at(-1).location;
       }
       for (const b of blocks) row.vals[b.grade] = { base: val(r, b.base), d1: val(r, b.sem[1].diff), h1: val(r, b.sem[1].hours), d2: val(r, b.sem[2].diff), h2: val(r, b.sem[2].hours), total: val(r, b.total) };
+      row.unread=[];
+      for(const b of blocks)for(const s of [1,2]){
+        const cell=t.g[r][b.sem[s].hours];
+        if(cell?.key && !/^[-·–]$/.test(cell.key) && row.vals[b.grade]['h'+s]==null)row.unread.push(b.grade+'-'+s);
+      }
       row.groupTotal = t.cols > last ? val(r, t.cols - 1) : null;
       row.groupCell = t.cols > last ? t.g[r][t.cols - 1] : null;
       rows.push(row);
@@ -338,6 +407,14 @@
     const skip = new Set(L.tables.filter((t) => { for (let r = 0; r < Math.min(3, t.rows); r++) { const c = colsOf(t, r); if (c.lesson !== undefined || c.level !== undefined) return true; } return t.cells.some((c) => LV.test(c.key)) || t.cells.some((c) => c.col > 0 && /^\d+(~\d+)?\/\d+$/.test(c.key)); }));
     const body = L.text;
     const o = { L, form1: f1, unit, eval: ev, standards: standards(L, skip), system: system(L), schedule: schedule(L), checklist: checklist(L) };
+    const candidate=(text,location)=>{
+      if(!text || /성취기준\s*\(예\)|예시/.test(text))return [];
+      return [...text.matchAll(/[［\[]\s*\d[^\]］\[]{1,38}[\]］]/g)]
+        .filter(m=>!codes(m[0]).length && /[가-힣]/.test(m[0]) && /[-–~]|\d{2}/.test(m[0]))
+        .map(m=>({location,text:flat(m[0])}));
+    };
+    o.codeCandidates=[...L.tables.flatMap(t=>t.cells.flatMap(c=>candidate(c.text,c.location))),
+      ...L.paras.flatMap((p,i)=>p.table?[]:candidate(p.text,'문단 '+(i+1)))];
     let m = L.paras.map((p) => /^([가-힣○]+(?:초등학교|분교|학교))장(?!의)/.exec(nos(p.text))).find(Boolean); o.school = m && !/○/.test(m[1]) ? m[1] : null;
     o.schoolBlank = !!(m && /○/.test(m[1]));
     const written = nos(f1?.schoolText || L.paras.map((p) => /^학교명[:：]([가-힣]+(?:초등학교|분교))$/.exec(nos(p.text))).find(Boolean)?.[1]);
@@ -405,5 +482,5 @@
     if (!parts.length) throw Error('신청서나 첨부 서류를 찾지 못했습니다. 활동명·과목명과 운영 시수 표를 확인하세요.');
     return parts;
   }
-  return { split, classify, extract, SUBJECTS, GROUPS, nos, dots, flat, codes, num };
+  return { split, classify, extract, SUBJECTS, GROUPS, nos, dots, flat, codes, num, parseLesson };
 });

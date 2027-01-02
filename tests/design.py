@@ -30,10 +30,17 @@ def check(page, root, url):
                 [r.top+6,r.bottom-6].every(y=>e.contains(document.elementFromPoint(r.x+r.width/2,y)));
         }"""), (selector, q(selector).bounding_box())
 
+    # 취소 직후 다시 여는 동안에도 Chromium의 파일 선택 이벤트를 계속 관찰한다.
+    # 일회성 리스너만 쓰면 두 번째 창을 가로채기 전에 헤드리스 브라우저가 취소할 수 있다.
+    dialogs = []
+    page.on('filechooser', lambda event: dialogs.append(event))
+
     def open_files(*files):
         q('#file').focus()
         with page.expect_file_chooser() as dialog:
             page.keyboard.press('Enter')
+        assert dialogs == [chooser.value, dialog.value]
+        assert dialog.value.is_multiple() and dialog.value.element.get_attribute('id') == 'file'
         dialog.value.set_files(list(files))
         expect(q('.file')).to_have_count(len(files))
         expect(q('#status .bad')).to_have_count(0)

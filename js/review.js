@@ -58,6 +58,11 @@ function createReview({ el, docs, sheets, reports, notify, recheck, removeSheet 
     if (s.conflict || s.school && s.school !== x.school || s.district && s.district !== x.district)
       return '첨부 문서의 학교 또는 관할이 일치하지 않습니다.';
     const users = docs.filter(a=>a!==d && a.over[key]===s.id);
+    if(['companion','plan'].includes(key)){
+      const alt=key==='plan'?'companion':'plan';
+      if(d.over[alt]===s.id)return '이미 연결한 편성표입니다.';
+      if(docs.some(a=>a.over[alt]===s.id && a.over[alt+'School']!==schoolKey(d)))return '다른 학교에 연결된 편성표입니다.';
+    }
     if (users.some(a=>a.over[key+'School']!==schoolKey(d))) return '다른 학교에 연결된 자료입니다.';
     if (users.length && ['lesson','checklist'].includes(key)) return '다른 신청서에 연결된 서류입니다.';
     const title = s.doc?.title2;
@@ -71,7 +76,7 @@ function createReview({ el, docs, sheets, reports, notify, recheck, removeSheet 
     const lesson = linked(d,'lesson')?.doc, check = linked(d,'checklist')?.doc;
     const merged = {...d.doc};
     if (lesson) {
-      for (const k of ['unit','eval','system','needText','standards','title2','courseSections']) {
+      for (const k of ['unit','eval','system','needText','standards','codeCandidates','title2','courseSections']) {
         if (lesson[k] != null && (!Array.isArray(lesson[k]) || lesson[k].length) && (k !== 'unit' || lesson.unit?.rows?.length)) merged[k] = lesson[k];
       }
       merged.L = {tables:[...d.doc.L.tables,...lesson.L.tables], paras:[...d.doc.L.paras,...lesson.L.paras],text:[d.doc.L.text,lesson.L.text].join('\n')};
@@ -87,11 +92,12 @@ function createReview({ el, docs, sheets, reports, notify, recheck, removeSheet 
   }
   function change(d, key, value) {
     const o = d.over;
-    const meta = ['reviewer','reviewDate','round'].includes(key);
+    const meta = ['reviewer','reviewDate','round','team','deadline'].includes(key);
     if (o.checked?.length && !meta && !['review','confirmed','summaryProof'].includes(key)) {
-      delete o.checked;
-      Records.log(d,'검토 대상 변경 · 직접 확인 초기화');
-      notify('검토 대상이 바뀌어 직접 확인 항목을 초기화했습니다.');
+      const affected={plan:['h4'],companion:['h4'],lesson:['h0','h1','h2','h3'],material:['h6'],summary:['h4'],
+        scale:['h3'],parts:['h4'],path:['h4'],pathBasis:['h4'],hours:['h0','h3','h4'],checklist:[]}[key];
+      o.checked=affected?o.checked.filter(id=>!affected.includes(id)):[];
+      Records.log(d,'검토 대상 변경 · 관련 항목 재확인');
     }
     if (!meta && key !== 'review' && o.review === '검토 완료') {
       o.review = '재검토';
@@ -127,8 +133,9 @@ function createReview({ el, docs, sheets, reports, notify, recheck, removeSheet 
     for (const key of Records.links) {
       const s = linked(d, key);
       if (!s && d.over[key]) extra.push({ level:'hold', area:'자료 대조', id:key+'Changed',
-        title: ({plan:'편성표',summary:'취합표',lesson:'세부 지도계획',checklist:'체크리스트',material:'교수·학습자료'})[key] + ' · 대조 자료를 다시 선택하세요.',
+        title: ({companion:'학년군 대조표',plan:'편성표',summary:'취합표',lesson:'세부 지도계획',checklist:'체크리스트',material:'교수·학습자료'})[key] + ' · 대조 자료를 다시 선택하세요.',
         detail: source(d,key) && conflict(d,source(d,key),key) || '학교 정보나 연결 원본이 변경되었습니다.' });
+      if (key==='companion')continue;
       if (s?.type === 'hwp') {
         if (s.conflict || s.school && s.school !== d.res.info.school || s.district && s.district !== d.res.info.district) {
           extra.push({ level: 'hold', area: '자료 대조', id: 'otherSchool', title: '별도 편성표의 학교명이나 관할이 일치하지 않습니다.' });
@@ -203,13 +210,20 @@ function createReview({ el, docs, sheets, reports, notify, recheck, removeSheet 
       }
       return result;
     };
+    const input=(label,key,placeholder)=>el('label',{},label,el('input',{type:'text',maxLength:200,value:o[key]||'',placeholder,
+      'aria-label':label,on:{change:e=>set(key,e.target.value.trim())}}));
     const usage = activity ? ['교과서 없이 교수.학습 자료 활용'] : ['(1안) 기존 개발 도서', '(2안) 고시 외 교과목 인정도서', '(3안) 교과서 없이 교수.학습 자료 활용'];
     const sources = panel('자료 대조 및 취합 정보',
       hint('학교와 관할, 운영 학년도를 확인한 뒤 이 신청서에 해당하는 자료만 고르세요. 학교명 없는 자료는 원본과 소속을 확인해야 합니다. 연결한 서류를 우선 점검합니다.'),
       el('div', { className: 'fields extra' },
         link('plan', '별도 편성표', sheets.filter((s) => ['plan','hwp'].includes(s.type))),
+        link('companion','학년군 대조표 (전년·후속 계획)',sheets.filter(s=>['plan','hwp'].includes(s.type))),
+        choice('미연결 편성표 상태',o.planState,[['','미확인'],...opts(['미제출','형식 미인식'])],v=>set('planState',v)),
+        choice('성취수준 단계',o.scale,[['','문서에서 확인'],['ABC','A·B·C 확인'],['상중하','상·중·하 확인'],['?','적용 양식 미확인']],v=>set('scale',v)),
         link('summary', '대조할 취합표', sheets.filter((s) => s.type === 'summary' && s.course !== activity)),
         ...['lesson','checklist','material'].filter(k=>sheets.some(s=>s.type===k) || o[k]).map(k=>link(k,({lesson:'세부 지도계획·교육과정',checklist:'개설 체크리스트',material:'교수·학습자료'})[k],sheets.filter(s=>s.type===k))),
+        input('선택 이수 경로','path','공통은 빈칸, 미상은 ?, 선택은 경로명'),
+        input('경로 확인 근거','pathBasis','원본의 선택 조건 또는 회신'),
         choice('설립 구분', x.establishment, [['', '구분 선택'], ...opts(['공립', '사립', '국립', '기관'])], (v) => set('establishment', v)),
         choice('교과용도서 활용 방안', o.materialUse, [['', '방안 선택'], ...opts(usage)], (v) => set('materialUse', v)),
         el('label', { className: 'widefield' }, '확보 시수 (교과·창체별 최대 10쌍)', el('input', { type: 'text', value: o.parts || '', placeholder: '국어 10, 사회 10, 창체 9', on: { change: (e) => set('parts', e.target.value.trim()) } }))),
@@ -218,7 +232,7 @@ function createReview({ el, docs, sheets, reports, notify, recheck, removeSheet 
     const present = [['신청서',d.doc.form1],['세부 계획',bundle.unit?.rows?.length || bundle.system],['편성표',d.doc.schedule || linked(d,'plan')],['체크리스트',bundle.checklist],['교수·학습자료',linked(d,'material')]];
     sources.querySelector('.fields').before(el('div',{className:'row bundle'},present.map(([name,found])=>el('span',{className:'tag '+(found?'t-pass':'t-human')},name+(found?' ✓':' 미확인')))));
     if (o.imported) sources.append(hint('취합 정보 출처 · ' + (linked(d,'summary')?.file || '재연결 필요') + ' · 원본 연결을 해제하면 가져온 값도 해제됩니다.'));
-    const partInput = sources.querySelector('input');
+    const partInput = sources.querySelector('.widefield input');
     const total = el('div', { className: 'partTotal', role: 'status' });
     function sumParts() {
       const parts = Sheets.parseParts(partInput.value);
@@ -267,7 +281,7 @@ function createReview({ el, docs, sheets, reports, notify, recheck, removeSheet 
       if (activity) manual.append(hint('활동 체크리스트는 도교육청 지침의 서식6, 여수교육지원청 안내의 서식3입니다.'));
       manual.append(hint('2026년 10~12월 필수 컨설팅을 거쳐 개설 결과를 학교에서 2027년 2월 12일까지, 교육지원청에서 2월 19일까지 제출합니다.'));
     }
-    manual.append(hint('지침 본문과 체크리스트의 학기당 최대 3개를 적용합니다. NEIS 안내에는 2개로 적혀 있어 3개 편성 시 담당 부서에 확인하세요.'));
+    manual.append(hint(Rules.BASIS.max+' · 개설 수와 실제 등록 가능 여부를 각각 확인하세요.'));
     const after = Policy.stages(x.kind,o.book).after;
     const checks = (list,follow) => el('div',{className:'checks '+(follow?'follow':'before')},list.map(t=>
       el('label',{},el('input',{type:'checkbox',checked:done.includes(t),on:{change:e=>{
@@ -291,7 +305,7 @@ function createReview({ el, docs, sheets, reports, notify, recheck, removeSheet 
       }}}));
     const record=panel('검토 이력 · '+Flow.assignee(d),
       el('div',{className:'fields extra'},meta('담당자','reviewer','text',{maxLength:60,autocomplete:'off'}),
-        meta('검토일','reviewDate','date',{max:'9999-12-31'}),meta('검토 차수','round','number',{min:1,max:99})),
+        meta('담당 팀','team','text',{maxLength:60}),meta('검토 기한','deadline','date',{}),meta('검토일','reviewDate','date',{max:'9999-12-31'}),meta('검토 차수','round','number',{min:1,max:99})),
       hint('담당 정보와 검토 상태 변경을 최근 100건까지 기록합니다.'),
       el('ol',{className:'auditTrail'},(o.logs || []).slice().reverse().map(text=>el('li',{},text))));
     for (const [node, key] of [[sources, 'sources'], [manual, 'manual'], [record,'record']]) {

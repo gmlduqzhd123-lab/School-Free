@@ -557,3 +557,53 @@
   .compareBottom { padding:2px 14px 14px; flex-wrap:wrap }
   .compareBottom button { padding-inline:12px; font-size:14px }
 }
+
+/* 근거와 협의 기록. 표 안에서만 좌우로 이동한다. */
+body:not(.office) #coord {display:none}
+#teamFilter,#coord {max-width:100%;min-width:0}
+.evidencePanel {margin:14px 0; padding:14px 18px; border:1px solid #d6e3e4; background:white; border-radius:15px; line-height:1.65; max-width:100%; min-width:0; overflow-wrap:anywhere}
+.evidencePanel summary {color:#124e50; font-weight:750; cursor:pointer}
+.evidencePanel summary small {margin-left:10px; color:#516978; font-weight:550}
+.evidencePanel section {padding:14px 0; border-bottom:1px solid #e2e9eb; margin-bottom:12px}
+.evidencePanel h3 {font-size:16px; margin:0 0 7px}
+.evidencePanel p {margin:6px 0; font-size:14px}
+.evidenceTable {overflow:auto; width:100%; max-height:55vh; border:1px solid #dbe6e8; border-radius:10px; margin:9px 0}
+.evidenceTable table {width:100%; border-collapse:collapse; font-size:14px; text-align:left}
+.evidenceTable th,.evidenceTable td {padding:9px 12px; border-bottom:1px solid #e2e9eb; min-width:102px; word-break:keep-all; white-space:pre-line}
+.evidenceTable thead th {position:sticky; top:0; background:#edf6f5; color:#16504e; z-index:1}
+.evidenceTable td small {display:block; color:#546573}
+.evidenceTable button.link {text-align:left; white-space:normal; font-size:inherit; min-height:32px}
+.caseActions {display:flex; align-items:center; flex-wrap:wrap; gap:5px 10px; margin:7px 0; font-size:13px}
+.caseActions small {color:#566975}
+.caseActions button {font-size:13px; min-height:34px; padding:6px 9px; line-height:1.5}
+.caseReview {border:1px solid #accfcd; border-radius:8px; background:#f0faf9; color:#00584e; font-weight:700}
+.caseReview.joint {background:#fff3da; color:#765009; border-color:#e2bd70}
+.committeeFields {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0}
+.committeeFields label {display:grid; min-width:0; gap:6px; font-weight:650; align-content:start}
+.committeeFields :is(input,select,textarea) {min-width:0; width:100%; font:inherit; font-weight:400; border:1px solid #adbec6; border-radius:8px; padding:9px}
+#modal .sourceDiff {white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px}
+@media(max-width:760px){
+  .committeeFields {grid-template-columns:1fr}
+  .evidencePanel {padding:12px}
+  .caseActions button {min-height:42px}
+}
+@media print {.evidencePanel,.caseActions {display:none}}
+
+/* 긴 목록에서도 범위 선택 도구가 첫 행 아래로 밀리지 않도록 한다. */
+.office #rail > :is(.railhead,.listTools,#filters,#bulk) {flex-shrink:0}
+@media screen and (min-width:761px) {
+  .office:not(.comparing) #filters {grid-template-columns:minmax(0,1fr) auto}
+  .office:not(.comparing) #filters :is(#search,.twins,#progress) {grid-column:1/-1}
+  .office:not(.comparing) #filters #teamFilter[hidden]+#coord {grid-column:1/-1}
+  .office:not(.comparing) #bulk {height:auto; flex-wrap:wrap}
+  .office:not(.comparing) #clearSelection {white-space:normal; padding-block:5px}
+}
+@media print {
+  @page {size:A4; margin:13mm}
+  #printReport article {break-inside:auto}
+  #printReport article+article {break-before:page}
+  #printReport table {min-width:0; width:100%; table-layout:fixed}
+  #printReport :is(td,th,p,li,pre) {overflow-wrap:anywhere; word-break:normal}
+  #printReport thead {display:table-header-group}
+  #printReport article.letter pre {font-family:'Pretendard Variable',sans-serif; white-space:pre-wrap; padding:0; margin:0; max-width:100%}
+}

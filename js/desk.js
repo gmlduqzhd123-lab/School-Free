@@ -6,7 +6,9 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
   const badge = (s, level) => el('span', { className: 'tag t-' + level }, s);
   const selected = new Set();
   let office = false, direct = false;
-  const controls = { district: $('#district'), status: $('#progress'), grade: $('#grade'), query: $('#search') };
+  const team=el('select',{id:'teamFilter','aria-label':'담당 팀 필터'});
+  $('#filters').append(team);
+  const controls = { team, district: $('#district'), status: $('#progress'), grade: $('#grade'), query: $('#search') };
   const filters = () => Object.fromEntries(Object.entries(controls).map(([k, c]) => [k, c.value]));
   const shown = () => {
     const list=Flow.visible(docs, filters()), by=$('#sort').value;
@@ -243,6 +245,11 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
     return el('div',row,office && chooseBox(d,list,name),b);
   }
   function files(list) {
+    const filter=team.value;
+    const teams=[...new Set(docs.map(d=>d.over.team).filter(Boolean))].sort();
+    team.hidden=!office || !teams.length;
+    team.replaceChildren(new Option('전체 팀',''),...teams.map(k=>new Option(k,k)));
+    if(teams.includes(filter))team.value=filter;
     const box = $('#files'), scroll = box.scrollTop;
     const ids = new Set(docs.map((d) => d.id));
     selected.forEach((id) => { if (!ids.has(id)) selected.delete(id); });
@@ -307,14 +314,17 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
       const rows = grades.map((grade) => el('div', { className: 'gradeRow' }, el('b', {}, grade + '학년'),
         [1, 2].map((sem) => {
           const term = Flow.scopedTerm(group, full, grade, sem);
-          const h = term.docs.map((a) => a.res.info.hours || '?').join(' + ');
-          const hours = term.total == null ? term.text : h + (term.docs.length > 1 ? ' = ' + term.total : '') + ' / ' + term.target + '시간';
+          const h = term.docs.map((a) => a.res.info.hours ?? '?').join(' + ');
+          const hours = term.paths?.some(p=>p.path) ? term.paths.map(p=>p.path+' '+p.total+'시간').join(' / ') : term.total == null ? term.text : h + (term.docs.length > 1 ? ' = ' + term.total : '') + ' / ' + term.target + '시간';
           return el('div', { className: 'term' }, el('span', {}, sem + '학기　' + hours),
             term.total != null && bar(term.total, term.target, term.level), term.total != null && badge(term.text, term.level),
             term.note && el('small',{},term.note));
         })));
       const article=el('article',{className:'group',tabIndex:-1},el('h3',{},label),
         el('p',{className:'hint'},'현재 범위 · '+Flow.summary(group)),
+        el('p',{className:'hint'},'검토 완료 '+group.filter(d=>Flow.progress(d)==='검토 완료').length+'/'+group.length+' · 공동 협의 '+group.filter(Flow.tests['공동 협의']).length+' · 미확인 '+group.filter(Flow.tests['미확인 항목 있음']).length+
+          ' · 회신 대기 '+group.filter(d=>Flow.progress(d)==='자료 보완 요청'||d.items.some(i=>Sheets.disposition(d,i)==='담당자 질의')).length+
+          ' · 재검토 '+group.filter(Flow.tests['재검토']).length),
         el('p',{className:'hint'},'담당 · '+[...new Set(group.map(Flow.assignee))].join(' / ')),
         !Flow.needsSchool(d) && missing.length > 0 && el('p', { className: 'hint' }, '자료 없는 학년　' + missing.join('·') + '학년'),
         rows, el('div', { className: 'links' }, group.map((a) => button((a.res.info.name || a.file) + ' · ' + Flow.progress(a), () => {
@@ -359,7 +369,7 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
       return section;
     }
     const total = t.total ?? x.hours;
-    const docsHere = t.total==null ? [d] : t.docs;
+    const docsHere = t.paths?.length ? t.docs : [d];
     const title = t.total==null ? '개별 시수' : t.docs.length>1 ? '학기 합계' : '운영 시수';
     const currentList=shown();
     const colors=['#2656eb','#64a9fb','#33bcb1','#806be4'];
@@ -370,15 +380,23 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
       const color=colors[j%colors.length];
       if (info.hours) bars.append(el('span',{style:'background:'+color+';width:'+100*info.hours/Math.max(t.target,total)+'%'}));
       const content=[el('i',{style:'background:'+color}),el('span',{},info.name || a.file,
-        !currentList.includes(a) && el('small',{},' · 필터 밖')),el('b',{},info.hours?info.hours+'시간':'미확인')];
+        !currentList.includes(a) && el('small',{},' · 필터 밖')),el('b',{},info.hours!=null?info.hours+'시간':'미확인')];
       parts.append(a!==d && currentList.includes(a) ?
         button(content,()=>select(a),{className:'termPart',title:a.file+' 열기'}) :
         el('div',{className:'termPart'},content));
     });
     section.append(el('div',{className:'meterValue'},el('strong',{},total ?? '미확인'),
       el('span',{},'/ '+t.target+'시간'),badge(t.text,t.level)),bars,parts);
+    if (t.paths?.some(p=>p.path)){
+      bars.replaceChildren();
+      bars.hidden=true;
+      section.append(el('p',{className:'termFormula'},'학교 개설 '+t.count+'건 · 학생별 이수'),
+        ...t.paths.map(p=>el('p',{className:'hint'},p.path+' · '+p.count+'개 · '+p.members.map(v=>v.hours).join(' + ')+' = '+p.total+' / '+t.target+'시간')));
+    }
+    if(t.reason)section.append(el('p',{className:'hint'},t.reason));
+    if(t.below?.length)section.append(el('p',{className:'hint'},'10시간 미만 '+t.below.length+'개 · '+t.below.map(a=>a.name+' '+a.hours+'시간').join(', ')));
     const sum=t.total!=null && t.docs.length>1 ? t.docs.map(a=>a.res.info.hours).join(' + ')+' = ' : '';
-    section.append(el('p',{className:'termFormula'},title+'　'+sum+(total??'미확인')+' / '+t.target+'시간'));
+    if(!t.paths?.some(p=>p.path))section.append(el('p',{className:'termFormula'},title+'　'+sum+(total??'미확인')+' / '+t.target+'시간'));
     if (d.termSummary && d.termSummary.ready<d.termSummary.count) section.append(el('p',{className:'hint'},
       '검토용 취합 가능 '+d.termSummary.ready+'/'+d.termSummary.count+'건 · 소계 '+d.termSummary.subtotal+'시간입니다. 제외 사유를 확인하세요.'));
     if (t.total==null) section.append(el('p',{className:'hint'},'이 신청서의 개별 시수입니다. 학교와 같은 학기 신청서의 이름·시수를 확인하세요.'));
@@ -393,6 +411,7 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
       $('#metrics').replaceChildren(); $('#board').replaceChildren();
       return;
     }
+    if(team.value && !docs.some(d=>d.over.team===team.value))team.value='';
     const list = shown();
     stats(); files(list); board(list);
     $('#exportActivity').disabled = !docs.some((d) => d.res.info.kind === 'activity');

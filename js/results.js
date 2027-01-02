@@ -177,7 +177,7 @@ function createResults({ el, button, badge, labels, desk, state, card, showSourc
       const s = i.level==='pass' ? {} : state(d,i);
       const indicator = el('small',{className:'noteIndicator',hidden:!(s.memo?.trim()||s.message?.trim())},'작성함');
       const line = button([badge(human?'확인 완료':labels[i.level],human?'pass':i.level),
-        el('strong',{},i.title,indicator),
+        el('strong',{},i.title,indicator,Sheets.joint(d,i) && el('small',{className:'tag t-check'},Sheets.disposition(d,i))),
         office && el('span',{className:'location'},i.area),icon(open?'up':'down',17)],()=>{
           if (open) {
             position.collapsed=true;
@@ -197,6 +197,8 @@ function createResults({ el, button, badge, labels, desk, state, card, showSourc
         items.length>1 && button('이전 '+name,()=>advance(-1),'link'),
         button('항목 목록',()=>line.focus(),'link indexJump'),
         items.length>1 && button('다음 '+name+' →',()=>advance(1),'link nextIssue'));
+      const next=[...items.slice(n+1),...items.slice(0,n)].find(v=>v.level!=='pass' && v.id!=='blocking' && ['미확인','재확인'].includes(Sheets.disposition(d,v)));
+      if(next)nav.append(button('다음 미확인',()=>choose(tab,next),'link nextUnchecked'));
       const openSource = () => showSource(d,items,n,j=>choose(tab,items[j],false));
       return el('section',{className:'issueRow spotlight',tabIndex:-1,'aria-label':i.title},
         heading,card(d,i,openSource),nav);

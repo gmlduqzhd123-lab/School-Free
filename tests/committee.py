@@ -54,7 +54,7 @@ def watch(page, url):
             result.push(decodeURIComponent(req.url));
           }
         }return result}""")
-        assert keys and 'school-free-v11' in page.evaluate('caches.keys()')
+        assert keys and 'school-free-v12' in page.evaluate('caches.keys()')
         for s in ['PRIVATE_8172',SECRET,TITLE,'.hwpx','.xlsx','가상원본주소']:
             assert s not in str([requests,keys,console,unquote(page.url)]),s
     return clean
@@ -497,9 +497,9 @@ def upgrade(browser,root,previous):
           if(sw.state!=='activated')await new Promise(resolve=>sw.addEventListener('statechange',()=>{
             if(sw.state==='activated')resolve();
           }))}""")
-        assert set(page.evaluate('caches.keys()'))=={'school-free-v11','other-app'},page.evaluate('caches.keys()')
+        assert set(page.evaluate('caches.keys()'))=={'school-free-v12','other-app'},page.evaluate('caches.keys()')
         page.reload()
-        expect(q('#runtime')).to_contain_text('v14')
+        expect(q('#runtime')).to_contain_text('v15')
         page.context.set_offline(True)
         page.reload()
         expect(q('#runtime')).to_contain_text('오프라인')
@@ -545,7 +545,7 @@ def upgrade(browser,root,previous):
         clean()
         page.close()
         server.shutdown()
-    print('통과 · T12 v13 → v14, 미저장 편집 보호·오프라인, 구기록·정책·수정본 재판정',flush=True)
+    print('통과 · T12 v13 → v15, 미저장 편집 보호·오프라인, 구기록·정책·수정본 재판정',flush=True)
 
 
 if __name__=='__main__':

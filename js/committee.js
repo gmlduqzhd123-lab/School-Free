@@ -246,25 +246,31 @@ function createCommittee({el,button,docs,sheets,review,reports,st,notify,refresh
     const summary=el('p',{role:'status',className:'hint'});
     let assignments;
     function check(){
-      const map=new Map();assignments=[];
+      const map=new Map(), numbers=new Map();assignments=[];
       let invalid=0,matched=0;
       for(const line of roster.value.split(/\r?\n/).filter(k=>k.trim())){
-        const parts=line.split(/[,\t]/).map(v=>v.trim()), [district,school,team,reviewer,deadline]=parts;
+        const parts=line.split(/[,\t]/).map(v=>v.trim()), [district,school,team,reviewer,deadline,serial]=parts;
         const key=JSON.stringify([district,school]);
-        if(parts.length<2 || parts.length>5 || !district || !school || team?.length>200 || reviewer?.length>60 || map.has(key) ||
+        if(parts.length<2 || parts.length>6 || (serial && (!Inspection.validNumber(serial) || numbers.has(+serial))) || !district || !school || team?.length>200 || reviewer?.length>60 || map.has(key) ||
           (deadline && (!/^\d{4}-\d{2}-\d{2}$/.test(deadline) || !Number.isFinite(Date.parse(deadline)) || new Date(deadline).toISOString().slice(0,10)!==deadline))){
           invalid++;continue;
         }
         const group=docs.filter(d=>!Flow.needsSchool(d) && d.res.info.district===district && d.res.info.school===school);
+        if(serial)numbers.set(+serial,key);
         map.set(key,group);
         if(group.length) matched++;
-        for(const d of group) assignments.push({d,fields:Object.fromEntries(Object.entries({team,reviewer,deadline}).filter(([,v])=>v!==undefined))});
+        for(const d of group) assignments.push({d,fields:Object.fromEntries(Object.entries({team,reviewer,deadline,serial,serialSchool:serial===undefined?undefined:Flow.key(d)}).filter(([,v])=>v!==undefined))});
       }
-      summary.textContent='대상 '+map.size+'교 · 일치 '+matched+'교 / 신청서 '+assignments.length+'건 · 미연결 '+(map.size-matched)+'교 · 중복·형식 오류 '+invalid+'행';
+      const pending=new Map(assignments.map(a=>[a.d,a.fields.serial]));
+      for(const d of docs){
+        const n=pending.get(d)??Inspection.serial(d), x=d.res.info;
+        if(n && numbers.has(+n) && numbers.get(+n)!==JSON.stringify([x.district,x.school]))invalid++;
+      }
+      summary.textContent='대상 '+map.size+'교 · 일치 '+matched+'교 / 신청서 '+assignments.length+'건 · 미연결 '+(map.size-matched)+'교 · 교번·중복·형식 오류 '+invalid+'행';
       return !invalid;
     }
     roster.oninput=check;check();
-    reports.show('대상 명단과 협의 일정',hint('한 줄에 관할,학교명,담당 팀,담당자,기한(YYYY-MM-DD) 순으로 입력하세요. 탭도 사용할 수 있습니다. 학교와 관할이 일치해야 적용됩니다.'),
+    reports.show('대상 명단과 협의 일정',hint('한 줄에 관할,학교명,담당 팀,담당자,기한(YYYY-MM-DD),교번 순으로 입력하세요. 교번은 선택 사항이며 예시는 여수,가상초등학교,A,담당,2027-01-20,07 입니다. 탭도 사용할 수 있습니다. 학교와 관할이 일치해야 적용됩니다.'),
       hint('입력한 열은 기존 배정을 바꿉니다. 빈 열은 배정을 지우고 생략한 열은 유지합니다. 신청서별 변경은 담당 정보에서 하세요.'),
       el('div',{className:'committeeFields'},field('대상 명단',roster),field('최종 협의 일정',date)),summary,
       el('div',{className:'modalActions'},button('취소',reports.close),button('명단 적용',()=>{
@@ -272,7 +278,7 @@ function createCommittee({el,button,docs,sheets,review,reports,st,notify,refresh
         docs.agenda={roster:roster.value,meeting:date.value};
         for(const {d,fields} of assignments){
           Object.assign(d.over,fields);
-          Records.log(d,'명단에서 담당·기한 적용');
+          Records.log(d,'명단에서 담당·기한 및 교번 적용');
         }
         reports.close();refresh();
       },'main')));
@@ -280,5 +286,5 @@ function createCommittee({el,button,docs,sheets,review,reports,st,notify,refresh
   const coord=button('팀·일정',coordination,'link');
   coord.id='coord';
   document.querySelector('#filters').append(coord);
-  return {prepare,extend,decorate,panel,action};
+  return {prepare,extend,decorate,panel,action,decision};
 }

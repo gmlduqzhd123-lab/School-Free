@@ -232,7 +232,7 @@
     }
     function diffText(raw, cs, area, where, label) {
       cs.forEach((c, i) => {
-        const s = flat(raw.slice(c.end, i + 1 < cs.length ? cs[i + 1].at : undefined).replace(/\(\s*\d+\s*(?:[~\-–]\s*\d+\s*)?차시\s*\)/g, ' ')), t = text.get(c.code);
+        const s = Criteria.statement(raw, cs, i), t = text.get(c.code);
         if (t && s && Criteria.canonical(s)!==Criteria.canonical(t)) Object.assign(fix(area, 'stdtext', `${c.code}의 문장이 성취기준 목록과 다릅니다`, `목록: “${firstDiff(t, s)}” / ${label}: “${firstDiff(s, t)}”`, where, BASIS.self, '성취기준 문장을 똑같이 맞춥니다.'), { code:c.code, originals:[t,s],sourceLabel:label });
       });
     }

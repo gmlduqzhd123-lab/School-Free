@@ -23,7 +23,13 @@
   }
   const tests = {
     '담당자 회신 대기': d=>d.items.some(i=>Sheets.disposition(d,i)==='담당자 질의'),
-    '공동 협의': d=>d.items.some(i=>Sheets.joint(d,i)),
+    '공동 협의': d=>d.items.some(i=>Sheets.joint(d,i)) || d.inspection?.rows.some(r=>r.saved.joint),
+    '점검표 미검토': d=>d.inspection?.stats.blank===16,
+    '점검표 미검토 학교': d=>!!d.inspection?.school && d.inspection.school.blank===d.inspection.school.total,
+    '점검표 보완 필요 학교': d=>d.inspection?.school?.fix>0,
+    '점검표 확인 남음': d=>d.inspection?.stats.done<16,
+    '점검표 보완 필요': d=>d.inspection?.stats.fix>0,
+    '점검표 작성 완료': d=>d.inspection?.stats.done===16,
     '미확인 항목 있음': d=>d.items.some(i=>i.level!=='pass' && ['미확인','재확인'].includes(Sheets.disposition(d,i))),
     '학교 확인 필요': needsSchool, '판정 보류': blocked, '수정 필요': (d) => has(d, 'fix'),
     '확인 필요': (d) => has(d, 'check'), '읽지 못함': (d) => has(d, 'unread'),
@@ -37,7 +43,7 @@
       const x = d.res.info;
       return (!filters.team || d.over.team===filters.team) && (!filters.district || x.district === filters.district) &&
         (!filters.grade || x.grade === Number(filters.grade)) &&
-        (!query || Extract.nos([x.school, d.file, x.name, x.district, d.over.reviewer].join(' ')).toLowerCase().includes(query)) &&
+        (!query || Extract.nos([x.school, d.file, x.name, x.district, d.over.reviewer, d.over.serialSchool===key(d)?d.over.serial:''].join(' ')).toLowerCase().includes(query)) &&
         (!filters.status || tests[filters.status](d));
     });
   }

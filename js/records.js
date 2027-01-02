@@ -1,11 +1,12 @@
 // 기기에서 명시적으로 저장한 검토 기록만 처리한다. 원본 문서와 표의 본문은 저장하지 않는다.
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./rules'), require('./policy'), require('./extract'));
-  else root.Records = factory(root.Rules, root.Policy, root.Extract);
-})(globalThis, function (Rules, Policy, Extract) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./rules'), require('./policy'), require('./extract'), require('./inspection'));
+  else root.Records = factory(root.Rules, root.Policy, root.Extract, root.Inspection);
+})(globalThis, function (Rules, Policy, Extract, Inspection) {
   'use strict';
   // 구버전이 새 내부 메모를 전달 문구로 다루지 못하도록 새 기록은 별도 형식으로 저장한다.
-  const format = 'School-Free/2027/review-2';
+  const format = 'School-Free/2027/review-3';
+  const messageFormat = 'School-Free/2027/review-2';
   const previousFormat = 'School-Free/2027/review-1';
   async function fingerprint(bytes) {
     if (!globalThis.crypto?.subtle) return null;
@@ -16,7 +17,7 @@
     return JSON.stringify([x.district, x.school, x.year, x.grade, x.sem, x.kind, x.name]);
   }
   const links = ['companion','plan','summary','lesson','checklist','material'];
-  const allowed = ['team','deadline','path','pathBasis','scale','planState','school', 'district', 'year', 'kind', 'grades', 'semesters', 'hours', 'name', 'subjects',
+  const allowed = ['serial','serialSchool','rubric','sheetOwner','sheetNote','team','deadline','path','pathBasis','scale','planState','school', 'district', 'year', 'kind', 'grades', 'semesters', 'hours', 'name', 'subjects',
     'schoolProof', 'summaryProof', 'reviewer', 'reviewDate', 'round', 'logs', 'review', 'book', 'confirmed', 'checked', 'parts', 'establishment', 'materialUse', 'imported'];
   function issues(items) {
     return JSON.stringify(items.filter((i) => ['hold', 'check', 'fix', 'unread'].includes(i.level))
@@ -92,6 +93,21 @@
       else if (k==='scale') check(['','?','ABC','상중하'].includes(v));
       else if (k==='planState') check(['','미제출','형식 미인식'].includes(v));
       else if (['path','pathBasis','team','deadline'].includes(k)) check(string(v) && v.length<=500);
+      else if(k==='serial') check(string(v) && (!v || Inspection.validNumber(v)));
+      else if(k==='sheetNote')check(string(v) && v.length<=24 && !/[\x00-\x1f]/.test(v));
+      else if(k==='rubric'){
+        check(object(v) && Object.keys(v).length<=16);
+        for(const [key,row] of Object.entries(v)){
+          check(Inspection.byId.has(key) && object(row) && string(row.stamp) && row.stamp.length<100 &&
+            Inspection.symbols.includes(row.mark) && Object.entries(row).every(([k,val])=>{
+              if(k==='stamp'||k==='mark')return true;
+              if(k==='checked')return Array.isArray(val) && val.length<=3 && val.every(i=>[0,1,2].includes(i));
+              if(['memo','message'].includes(k))return string(val)&&val.length<=2000;
+              return ['joint','send','request'].includes(k) && typeof val==='boolean';
+            }));
+          check((!row.joint || row.mark==='△') && (!(row.send||row.request) || row.mark==='×'));
+        }
+      }
       else if (k === 'reviewer') check(string(v) && v.length<=60);
       else if (k === 'round') check(string(v) && /^([1-9]\d?)?$/.test(v));
       else if (k === 'reviewDate') check(string(v) && /^(\d{4}-\d\d-\d\d)?$/.test(v));
@@ -111,7 +127,7 @@
   function plan(text, docs, sheets) {
     let data;
     try { data = JSON.parse(text); } catch { check(false); }
-    check([format,previousFormat].includes(data?.format) && Array.isArray(data.files) && data.files.length && Array.isArray(data.drafts));
+    check([format,messageFormat,previousFormat].includes(data?.format) && Array.isArray(data.files) && data.files.length && Array.isArray(data.drafts));
     const accepted = [], skipped = [], drafts = new Map();
     const counts = new Map();
     for (const f of data.files) {
@@ -122,6 +138,9 @@
       const matches = docs.filter((d) => d.hash === f.hash);
       if (matches.length !== 1 || counts.get(f.hash) !== 1) { skipped.push(f.file); continue; }
       const d = matches[0], over = readFields(f.over);
+      if(data.format!==format){
+        for(const key of ['rubric','sheetOwner','sheetNote','serial','serialSchool'])delete over[key];
+      }
       const x = Rules.check(d.doc, over).info;
       const edited = ['school', 'district', 'year', 'grades', 'semesters', 'kind', 'name'].some((k) => k in d.over);
       if (identity(x) !== f.identity || edited && identity(d.res.info) !== f.identity) { skipped.push(f.file); continue; }
@@ -148,6 +167,7 @@
         !(over.lesson===-1 && ['h0','h1','h2','h3'].includes(id) || (over.plan===-1 || over.companion===-1) && id==='h4' ||
           over.material===-1 && id==='h6'));
       if(data.policy && data.policy!==Rules.Criteria.revision) {
+        for(const row of Object.values(over.rubric||{}))row.stamp='이전 기준';
         if(over.review==='검토 완료')over.review='재검토';
         if(over.confirmed)over.confirmed=over.confirmed.filter(t=>!t.includes('NEIS'));
       }
@@ -163,7 +183,7 @@
           check(Object.entries(v).every(([a,b])=>['state','basis','query','reply','result','date','stamp'].includes(a) && string(b)));
         }
         if(m.decision && data.policy!==Rules.Criteria.revision)m.decision.stamp='';
-        marks[k] = { decision:m.decision, use:m.use, memo:m.memo, message:data.format===format && m.message || '', request:data.format===format && m.request === true, set:!!m.set };
+        marks[k] = { decision:m.decision, use:m.use, memo:m.memo, message:data.format!==previousFormat && m.message || '', request:data.format!==previousFormat && m.request === true, set:!!m.set };
       }
       check(f.draft === undefined || string(f.draft) && string(f.base));
       const prev = f.prev===undefined ? undefined : readComparison(f.prev,x);

@@ -24,11 +24,12 @@
   }
 
   /* 문서를 순서대로 훑어 표와 문단을 한 줄로 편다 */
-  function linearize(doc) {
+  function linearize(doc, excluded) {
     const tables = [], paras = [];
     let order = 0;
     (function go(bs, table) {
       for (const b of bs) {
+        if (excluded?.has(b.cells)) continue;
         order++;
         if (b.type === 'p') { if (b.text.trim()) paras.push({ text: b.text, order, table }); }
         else {
@@ -68,6 +69,10 @@
   const LABELS = [/^과목명$/, /^학교명(\(기관명\))?$/, /^설립구분$/, /^활동명$/, /^편성교과(\(군\))?$/, /^지도대상(\/학기)?$/, /^운영시수$/, /^활동$/, /^(개설)?필요성$/, /^목표$/, /^내용$/, /^교재활용계획$/, /^구분$/, /^교재\/?자료명$/, /^관련교육과정$/, /^적용기간$/, /^지도교사확보방안$/, /^기타특이사항$/];
   const isLabel = (k) => LABELS.some((r) => r.test(k));
   const checklistTable = x => /평가지표/.test(x.key) && /검토결과/.test(x.key);
+  // 검토위원이 채우는 결과표를 학교 제출용 서식3·6·7이나 지도계획으로 연결하지 않는다.
+  const officeTable = t => t.cols===4 && /^구분\|영역\|평가지표\|검토결과\|/.test(t.key) &&
+    t.key.includes('학년별학교자율시간활동명') && t.key.includes('성취기준의코드및진술내용일치');
+  const officeHeading = t => t.cols===2 && t.key.includes('학교자율시간활동개설점검표');
   const formTable = x => !checklistTable(x) && x.cells.some(c => /^(활동|과목)명$/.test(c.key)) &&
     x.cells.some(c => /^운영시수$/.test(c.key));
   function form1(L) {
@@ -403,10 +408,16 @@
   }
 
   function extract(doc) {
-    const L = linearize(doc), f1 = form1(L), unit = unitPlan(L), ev = evalPlan(L);
+    let L = linearize(doc);
+    const office=L.tables.some(officeTable);
+    if(office){
+      const excluded=new Set(L.tables.filter(t=>officeHeading(t)||officeTable(t)).map(t=>t.cells));
+      L=linearize(doc,excluded);
+    }
+    const f1 = form1(L), unit = unitPlan(L), ev = evalPlan(L);
     const skip = new Set(L.tables.filter((t) => { for (let r = 0; r < Math.min(3, t.rows); r++) { const c = colsOf(t, r); if (c.lesson !== undefined || c.level !== undefined) return true; } return t.cells.some((c) => LV.test(c.key)) || t.cells.some((c) => c.col > 0 && /^\d+(~\d+)?\/\d+$/.test(c.key)); }));
     const body = L.text;
-    const o = { L, form1: f1, unit, eval: ev, standards: standards(L, skip), system: system(L), schedule: schedule(L), checklist: checklist(L) };
+    const o = { L, office, form1: f1, unit, eval: ev, standards: standards(L, skip), system: system(L), schedule: schedule(L), checklist: checklist(L) };
     const candidate=(text,location)=>{
       if(!text || /성취기준\s*\(예\)|예시/.test(text))return [];
       return [...text.matchAll(/[［\[]\s*\d[^\]］\[]{1,38}[\]］]/g)]
@@ -478,6 +489,7 @@
     if (doc.checklist) add('checklist','개설 체크리스트');
     if (doc.unit?.rows.length || doc.eval?.length || doc.system || doc.standards?.length || doc.title2)
       add('lesson','세부 지도계획·교육과정');
+    if (!parts.length && doc.office) return [{type:'reviewOutput',name:'활동 개설 점검표'}];
     if (/교수.?학습자료|수업자료|학습지|교재/.test(nos(file))) add('material','교수·학습자료');
     if (!parts.length) throw Error('신청서나 첨부 서류를 찾지 못했습니다. 활동명·과목명과 운영 시수 표를 확인하세요.');
     return parts;

@@ -1,0 +1,144 @@
+/* 위원용 점검표는 좁은 화면에서도 인쇄 열을 늘리거나 지표를 잘라 내지 않는다. */
+.sheetTable {border-collapse:collapse;table-layout:fixed;width:100%;margin:0;line-height:1.5}
+.sheetTable :is(td,th) {text-align:center;white-space:pre-line;word-break:keep-all;overflow-wrap:anywhere;vertical-align:middle}
+.sheetTable td.sheetCriteria {text-align:left}
+@media screen {
+  .sheetHidden {display:none!important}
+  .sheetNav,.sheetToolbar,.sheetCount,.sheetLinks,.sheetNumber,.sheetStep {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .sheetNav {border-radius:14px;padding:6px;border:1px solid var(--line);background:white;margin:10px 0 13px;gap:3px}
+  .sheetNav button,.sheetStep button,.sheetNumber button {border:0;min-height:36px;box-shadow:none;background:white;padding:6px 10px;color:#486080;font-size:14px;font-weight:640}
+  .sheetNav b {font-size:12px;font-variant-numeric:tabular-nums;margin-left:5px}
+  .sheetNav button[aria-pressed=true],.sheetNav button:hover,.sheetStep button:hover {background:var(--pale);color:#2049c1}
+  .sheetNav button.sheetOutput {display:flex;align-items:center;gap:5px;background:var(--main);color:white;margin-left:auto;padding-inline:15px}
+  .sheetView {margin-bottom:16px;scroll-margin-top:24px;outline:0}
+  .sheetToolbar,.sheetCount {justify-content:space-between}
+  .sheetToolbar h2 {margin:0;font-size:19px}
+  .sheetNumber {gap:5px}
+  .sheetNumber label,.sheetDecision label {display:flex;align-items:center;gap:7px;color:var(--soft);font-size:14px;font-weight:590;margin:0}
+  .sheetNumber input {width:72px;min-height:37px;font-size:15px;padding:4px 10px}
+  .sheetNumber button {background:white;border:1px solid var(--line);color:var(--main)}
+  .sheetNumber .link,.sheetStep .link {background:none;border-color:transparent;color:var(--main);padding-inline:4px}
+  .sheetCount {margin:10px 0;justify-content:start;gap:8px;font-size:14px}
+  .sheetCount progress {flex:1;min-width:52px;height:8px;max-width:170px;accent-color:var(--pass)}
+  .sheetCount .link {margin-left:auto;font-size:13px}
+  .sheetGrid {display:grid;grid-template-columns:minmax(0,1.84fr) minmax(300px,1fr);align-items:start;gap:14px}
+  .sheetPaper,.sheetEvidence {background:white;border:1px solid var(--line);border-radius:16px;min-width:0;box-shadow:var(--shadow)}
+  .sheetPaper {overflow:hidden}
+  .sheetPaper>.hint {padding:0 14px 4px;font-size:13px}
+  .sheetPaper .sheetTable {min-width:0}
+  .sheetPaper .sheetTable :is(th,td){padding:4px;border:1px solid #e1e8f4;color:#344b6b;font-size:13px;letter-spacing:-.03em}
+  .sheetPaper .sheetTable th {background:#f4f7fd;color:#506785;padding-block:7px;position:static}
+  .sheetPaper td.sheetGroup {background:#f8faff;font-weight:660}
+  .sheetPaper .sheetTable td.sheetMark,.sheetPaper .sheetTable td.sheetCriteria {padding:0}
+  .sheetPaper input {font-size:13px;width:calc(100% - 12px);margin:6px;min-height:36px}
+  .sheetPaper button {margin:0;min-height:44px;border:0;width:100%;box-shadow:none;background:transparent;padding:0;border-radius:0}
+  .sheetPaper .sheetPick {display:flex;align-items:center;text-align:left;color:#233957;font-size:14px;font-weight:510;line-height:1.52;gap:8px;padding:11px 9px;white-space:pre-line;word-break:keep-all;letter-spacing:-.023em;overflow-wrap:anywhere}
+  .sheetPick span:first-child {flex:none;white-space:nowrap;font-size:12px;color:#587197;font-weight:700;font-variant-numeric:tabular-nums}
+  .sheetPaper .current :is(.sheetCriteria,.sheetMark),.sheetPaper .sheetPick:hover {background:#edf3ff}
+  .sheetPaper .current .sheetPick {box-shadow:inset 3px 0 var(--main);color:#1744b4}
+  .sheetPaper button.markIcon {font-weight:690;color:#9badc3;font-size:20px}
+  .sheetPaper button.mark1 {color:var(--pass)}
+  .sheetPaper button.mark2 {color:var(--check)}
+  .sheetPaper button.mark3 {color:var(--fix)}
+  .sheetEvidence {padding:0 16px 16px;position:sticky;top:12px;max-height:calc(100dvh - 30px);overflow:auto;scroll-margin:22px;scroll-padding-block:62px 30px;overscroll-behavior:contain}
+  .sheetEvidence:focus {outline:2px solid #86a9ff;outline-offset:1px}
+  .sheetStep {position:sticky;top:0;z-index:1;border-bottom:1px solid var(--line);gap:2px;justify-content:space-between;padding-block:8px;background:white}
+  .sheetStep b,.sheetStep button {font-size:13px;padding-inline:4px}
+  .sheetStep b {color:var(--main);padding:0}
+  .sheetStep button:first-of-type {display:none}
+  .sheetEvidence h3 {font-size:18px;margin:11px 0 7px}
+  .sheetContext {padding:10px 0 0;font-size:13px;font-weight:630;line-height:1.45;color:var(--soft);overflow-wrap:anywhere}
+  .sheetEvidence .sheetContext b {color:#1e4594}
+  .sheetEvidence .sheetObservation.error {background:#fff1ed}
+  .sheetEvidence .sheetObservation.error b {color:var(--fix)}
+  .sheetEvidence .sheetObservation.review {background:#fff7eb}
+  .sheetEvidence .sheetObservation.review b {color:#955105}
+  .sheetEvidence p,.sheetEvidence summary,.sheetLinks button,.sheetWarning,.sheetDecision summary {white-space:pre-line;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+  .sheetEvidence p {margin:6px 0}
+  .sheetEvidence summary {font-weight:640;cursor:pointer;color:var(--navy)}
+  .sheetEvidence :is(.selectedIndicator,.sheetProof) {color:var(--soft)}
+  .sheetObservation,.sheetWarning {padding:10px 12px;border-radius:10px;background:#f1f6ff;margin-top:10px}
+  .sheetObservation b {color:#2656bb;font-size:14px}
+  .sheetObservation p,.sheetWarning p {margin:4px 0 0}
+  .sheetWarning {background:#fff5e5}
+  .sheetWarning small,.sheetProof small {display:block}
+  .sheetProof small {line-height:1.7;color:var(--soft)}
+  .sheetWarning button.link {background:transparent}
+  .sheetWarning .link {padding:6px 8px 0 0;font-size:13px}
+  .sheetProof {padding:5px 0 9px;border-bottom:1px solid var(--line)}
+  .sheetLinks .link {font-size:13px;padding:3px 4px 3px 0;min-height:34px}
+  .sheetDecision {padding:0;border:0;min-width:0;display:grid;gap:7px;margin:12px 0 0}
+  .sheetDecision textarea {display:block;resize:vertical;width:100%;font-size:14px;min-height:58px;margin:4px 0 0;padding:8px}
+  .sheetDecision label:has(textarea) {display:block}
+  .sheetDecision input {order:-1;min-width:17px;min-height:17px;margin:0}
+  .sheetDecision label {min-height:28px}
+  .sheetDecision .sheetLinks {justify-content:space-between}
+  .sheetDecision .sheetMessage {padding-top:10px;border-top:1px solid var(--line);margin-top:5px}
+  .markChoices {display:grid;gap:5px;grid-template-columns:1fr 1.23fr 1fr}
+  .markChoices button {padding:6px 1px;font-size:14px;min-height:42px;white-space:nowrap;letter-spacing:-.035em}
+  .markChoices .decision1[aria-pressed=true] {background:var(--pass);color:white}
+  .markChoices .decision2[aria-pressed=true] {background:var(--check);color:white}
+  .markChoices .decision3[aria-pressed=true] {background:var(--fix);color:white}
+  .sheetError:empty {display:none}
+  .sheetError {font-weight:640;color:var(--fix)}
+  .sheetBoard table {min-width:770px}
+  .sheetBoard caption {text-align:left;padding-block:10px;font-weight:670}
+  .sheetBoard button {white-space:nowrap;padding:4px}
+  .serialBadge {color:#2656bc;font-variant-numeric:tabular-nums}
+  .sheetSample {max-height:46vh;overflow:auto;margin-top:10px;background:#e9eff6;border:1px solid var(--line);border-radius:10px}
+  .sheetSample .sheetPage {min-width:650px;max-width:800px;padding:18px;margin:auto;background:white}
+  .sheetPreview select {display:block;width:100%;max-width:100%;font-size:14px}
+  .sheetTargets {margin-block:12px}
+  .sheetTargets .evidenceTable {max-height:165px;overflow:auto}
+  .sheetTargets table {min-width:525px}
+  #modal .sheetPage :is(th,td) {white-space:pre-line;font-size:13px;position:static;padding:7px 4px;text-align:center;border:1px solid #a8b3c0}
+  #modal .sheetPage td.sheetCriteria {text-align:left}
+  .sheetBanner {display:flex;gap:12px;align-items:center;height:43px;background-size:100% 100%;font-size:16px;margin-bottom:10px}
+  .sheetBanner b {background:#767c88;color:#fff;line-height:43px;padding:0 10px}
+  .sheetBanner span {font-size:13px}
+}
+@media screen and (max-width:1150px){
+  .sheetGrid {display:flex;flex-direction:column;align-items:stretch}
+  .sheetEvidence {order:-1;position:static;max-height:none;overflow:visible}
+  .sheetStep button:first-of-type {display:block}
+  .sheetStep {top:0}
+}
+@media screen and (max-width:760px){
+  .sheetToolbar h2 {font-size:17px}
+  .sheetNav button {padding:5px 8px;font-size:13px;min-height:40px}
+  .sheetNav .sheetOutput {margin-left:0}
+  .sheetNumber label,.sheetNumber button,.sheetNumber input,.sheetCount,.sheetCount .tag {font-size:13px}
+  .sheetCount {gap:6px}
+  .sheetCount progress {width:55px}
+  .sheetEvidence {padding-inline:12px;scroll-margin-top:10px}
+  .sheetPaper .sheetTable :is(td,th),.sheetPaper .sheetPick {font-size:12px;word-break:normal}
+  .sheetPaper .sheetTable :is(td,th) {padding:3px 1px}
+  .sheetPaper .sheetPick {padding:9px 5px;gap:5px}
+  .sheetPick span:first-child {font-size:10px}
+  .sheetPaper .sheetTable col:nth-child(1) {width:11%!important}
+  .sheetPaper .sheetTable col:nth-child(2) {width:17%!important}
+  .sheetPaper .sheetTable col:nth-child(3) {width:61%!important}
+  .sheetPaper .sheetTable col:nth-child(4) {width:11%!important}
+}
+@media print {
+  @page activity {size:A4 portrait;margin:15mm 20mm 12mm}
+  .sheet-print #printReport {page:activity}
+  #printReport .sheetPage {width:169mm;break-inside:avoid;color:#161616;font-family:'Pretendard Variable','Malgun Gothic',sans-serif}
+  #printReport .sheetBanner {display:flex;height:12mm;align-items:center;gap:5mm;background-size:100% 100%;print-color-adjust:exact;font-size:15pt;letter-spacing:-.4pt}
+  #printReport .sheetBanner b {background:#787878;color:#fff;width:22.15mm;line-height:12mm;text-align:center;font-size:11pt}
+  #printReport .sheetBanner span {font-size:9pt;letter-spacing:-.35pt;max-width:52mm;line-height:1.3}
+  #printReport .sheetPage table {margin:4.5mm 0 0;width:168mm;border-block:1px solid #111}
+  #printReport .sheetPage tr {height:var(--paper-row)}
+  #printReport .sheetPage :is(td,th) {border:0;border-block:1px dotted #444;border-right:1px solid #222;padding:0 1mm;white-space:pre-line;font-size:10pt;letter-spacing:-.3pt;line-height:1.42;word-break:keep-all;overflow-wrap:anywhere;color:#111}
+  #printReport .sheetPage th {background:#f2f2f2;print-color-adjust:exact;border-bottom:3px double #111;text-align:center}
+  #printReport .sheetPage td.sheetCriteria {padding:0 2mm 0 4mm;font-size:10.2pt}
+  #printReport .sheetPage :is(th,td):last-child {border-right:none}
+  #printReport .sheetPage td.sheetMark {font-size:14pt}
+}
+
+@media screen and (max-width:760px){
+  .sheetNav {display:grid;grid-template-columns:auto auto auto;justify-content:space-between;padding:3px;margin:5px 0}
+  .sheetNav button:nth-child(3),.sheetNav button:nth-child(4),.sheetNav .resultIcon {display:none}
+  .sheetNav button,.sheetNav button.sheetOutput {font-size:clamp(12px,3.4vw,14px);padding:4px 6px;min-height:40px}
+}
+@media screen and (max-width:359px){.sheetNav b {display:none}}

@@ -16,6 +16,7 @@ function createLetters({ el, reports, docs, desk, school, opinionText, schoolTex
       return [`${j+1}. [${labels[i.level]}] ${i.title}`,i.how,[i.where,i.basis].filter(Boolean).join(' · '),
         !Sheets.joint(d,i) && mark?.request && mark.message?.trim()].filter(Boolean).join('\n   ');
     });
+    lines.push(...Inspection.publicLines(d,'request'));
     const missing = Sheets.readiness(d).why;
     if (missing.length) lines.push('취합 전 확인 · '+missing.join(' / '));
     if (!lines.length) return '';

@@ -166,6 +166,10 @@
             }
           }
           for (const s of parts) {
+            if (s.type==='reviewOutput') {
+              messages.push(f.name+' · 검토위원용 점검표입니다. 학교 제출 서류에서 제외했습니다. 활동 신청서를 연 뒤 교육지원청용에서 ‘점검표 검토’를 선택하세요.');
+              continue;
+            }
             if (hasPart(hash,s)) { messages.push(f.name + ' · ' + s.name + ' 동일 원본을 건너뛰었습니다.'); continue; }
             materials.push({...s,id:++seq,hash,file:f.name});
           }
@@ -211,6 +215,9 @@
     if (d.draft === undefined && old.draft !== undefined) Object.assign(d, {draft:old.draft,base:old.base});
     for (const k of Records.links) if (old.over[k] && !d.over[k]) {
       d.over[k] = old.over[k]; d.over[k+'School'] = old.over[k+'School'];
+    }
+    for(const key of ['serial','serialSchool','sheetOwner','sheetNote','rubric']){
+      if(old.over[key]!==undefined && d.over[key]===undefined)d.over[key]=structuredClone(old.over[key]);
     }
     for (const k of ['team','deadline','path','pathBasis']) if (old.over[k] && !d.over[k]) d.over[k]=old.over[k];
     d.over.review = '재검토';
@@ -276,6 +283,7 @@
         paths:term.paths,subtotal:Sheets.subtotal(ready,term.paths), incomplete:list.some(d=>!Sheets.readiness(d).submit)};
       for (const d of list) d.termSummary=summary;
     }
+    Inspection.refresh(docs,review);
     if (respectFilters && !desk.shown().includes(cur)) {
       cur = desk.shown()[0] || null;
       tab = defaultTab();
@@ -290,6 +298,7 @@
   let pointer = false, pending = false;
   document.addEventListener('pointerdown', () => { pointer = document.activeElement?.matches('#detail input[type=text]'); }, true);
   const committee=createCommittee({el,button,docs,sheets,review,reports,st,notify,refresh:()=>{touch(); recheck();}});
+  const checks=CheckView.create({el,button,docs,desk,review,committee,reports,notify,render,renderOpinion,openOpinion,touch,remember});
   function release() {
     pointer = false;
     if (pending) setTimeout(() => { if (pending) render(); }, 0);
@@ -355,6 +364,7 @@
     for (const n of ['#save', '#restore', '#letters', '.exports']) $(n).hidden = !on;
     $('#reviewPane').hidden = $('#openop').hidden = !cur;
     if (!on || !cur) {
+      if(!on)checks.reset();
       drawer(false);
       $('#reviewPane').classList.remove('showOpinion');
       $('#paper').textContent = $('#opinion').value = '';
@@ -576,7 +586,16 @@
     const extra=el('section',{className:'fileSettings','aria-label':'신청서 관리'},
       nav,links,assignment,prep);
     if (matchMedia('(max-width:760px)').matches) links.prepend(reviewState);
-    const nodes = [head,priority,fields,differences,stats,grid,analysis,extra];
+    const checkMenu=checks.menu(d,office);
+    const showing=checkMenu && checks.isActive();
+    const sheet=showing && checks.sheet(d);
+    if(showing){
+      grid.classList.add('sheetHidden');
+      head.querySelector('.termLink')?.addEventListener('click',()=>{
+        checks.reset();render();jump($('.gauge'));
+      });
+    }
+    const nodes = [head,checkMenu,priority,fields,differences,sheet,stats,grid,analysis,extra];
     $('#reviewMain').replaceChildren(...nodes.flat().filter(Boolean));
     $('#reviewMain').tabIndex=-1;
     updateCount();
@@ -758,7 +777,9 @@
       const its = picked(d, ls).filter((i) => !skip || !skip.has(i)); if (!its.length) continue;
       L.push(`[${t}]`); its.forEach((i, n) => { const m = Sheets.joint(d,i) ? '' : st(d, i).message.trim(); L.push(...entry(n + 1, i, m ? [m] : [], mark(d, i))); }); L.push('');
     }
-    if (!picked(d, ['fix', 'check', 'unread', 'hold', 'human']).length) L.push(any(d) ? '의견서에 넣은 항목이 없습니다.' : '자동 점검에서 찾은 수정 사항이 없습니다.');
+    const shared=Inspection.publicLines(d,'send');
+    if(shared.length)L.push('[활동 개설 점검표]',...shared,'');
+    if (!shared.length && !picked(d, ['fix', 'check', 'unread', 'hold', 'human']).length) L.push(any(d) ? '의견서에 넣은 항목이 없습니다.' : '자동 점검에서 찾은 수정 사항이 없습니다.');
     else if (skip && skip.size && !L.length) L.push('위의 공통 사항 말고는 없습니다.');
     return L.join('\n').trim();
   }
@@ -864,7 +885,7 @@
       $('#file').focus({preventScroll:true});
     }
   };
-  const vault=createVault({el,docs,sheets,reports,notify,version:'2027학년도 v14',snapshot:()=>Records.snapshot(docs,sheets,school),restore:restoreRecord,
+  const vault=createVault({el,docs,sheets,reports,notify,version:'2027학년도 v15',snapshot:()=>Records.snapshot(docs,sheets,school),restore:restoreRecord,
     onDownload(current) {
       if (current) dirty=false;
       savedAt=new Date().toLocaleTimeString('ko-KR');

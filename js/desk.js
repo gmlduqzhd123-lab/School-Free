@@ -13,6 +13,7 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
   const shown = () => {
     const list=Flow.visible(docs, filters()), by=$('#sort').value;
     const rank=['hold','fix','unread','check','human'];
+    if (by==='serial') list.sort(Inspection.sorted);
     if (by==='state') list.sort((a,b)=>rank.indexOf(Flow.state(a)[1])-rank.indexOf(Flow.state(b)[1]));
     if (by==='school') list.sort((a,b)=>(Flow.key(a)||'힣').localeCompare(Flow.key(b)||'힣','ko') ||
       (a.res.info.grade||9)-(b.res.info.grade||9) || (a.res.info.sem||9)-(b.res.info.sem||9));
@@ -103,6 +104,7 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
   }
   function mode(value) {
     office = value === 'office';
+    showCheckFilters();
     compare(false);
     document.body.classList.toggle('office', office);
     placeStats();
@@ -116,6 +118,12 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
   for (const name of Object.keys(Schools)) $('#district').append(new Option(name, name));
   for (const grade of [3, 4, 5, 6]) $('#grade').append(new Option(grade + '학년', grade));
   for (const name of Object.keys(Flow.tests)) $('#progress').append(new Option(name, name));
+  function showCheckFilters(){
+    for(const o of $('#progress').options)if(o.value.startsWith('점검표'))o.hidden=!office;
+    $('#sort option[value=serial]').hidden=!office;
+    $('#search').placeholder=office?'교번·학교·활동·파일·담당자 검색':'학교·활동·파일·담당자 검색';
+  }
+  showCheckFilters();
   Object.values(controls).forEach((c) => c.addEventListener(c === $('#search') ? 'input' : 'change', changeFilter));
   $('#clearFilters').onclick = () => {
     if (!$('#sort').value && !Object.values(filters()).some(Boolean)) {
@@ -229,6 +237,7 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
     const activity=el('span',{className:'fn'},x.name || '이름 미확인');
     if (table) {
       if (x.district && !name.startsWith(x.district)) school.prepend(el('span',{className:'compactDistrict'},x.district+' · '));
+      if(Inspection.serial(d))school.prepend(el('span',{className:'serialBadge'},Inspection.serial(d)+' '));
       b.replaceChildren(school,activity,extra || '');
       const read=el('td',{},b);
       if (active) b.prepend(el('span',{className:'readingBadge'},'열람 중'));
@@ -236,11 +245,12 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
       return el('tr',{...row,on:{click:e=>{
         if (!e.target.closest('button,label,input') && !window.getSelection()?.toString()) select(d);
       }}},td(chooseBox(d,list,name)),read,td(x.district || '미확인'),td(term || '미확인'),td(hours),
-        td(badge(state,level)),td(progress),td(Flow.assignee(d)));
+        td(badge(state,level)),td(progress,d.inspection?el('small',{},'점검표 '+d.inspection.stats.done+'/16'):''),td(Flow.assignee(d)));
     }
     b.replaceChildren(school,
       el('small',{},[x.district,term,hours].filter(Boolean).join(' · ')),activity,
-      office ? el('small',{className:'owner'},'담당 · '+Flow.assignee(d)) : '',
+      office ? el('small',{className:'owner'},(Inspection.serial(d)?'교번 '+Inspection.serial(d)+' · ':'')+'담당 · '+Flow.assignee(d),
+        d.inspection?' · 점검표 '+d.inspection.stats.done+'/16':'') : '',
       el('span',{className:'counts'},active && office && badge('열람 중','pass'),badge(state,level),progress),extra || '');
     return el('div',row,office && chooseBox(d,list,name),b);
   }
@@ -304,6 +314,7 @@ function createDesk({ el, docs, reports, notify, current, choose }) {
     }
     const groups = Flow.groups(list);
     info.append(el('p',{className:'boardTotals'},Flow.summary(list)));
+    if(office && list.some(d=>d.inspection))info.append(CheckView.board(el,list,select));
     const matrix = el('div',{className:'matrix',role:'group','aria-label':'학교별 학년·학기 현황'});
     if (office && list.length) info.append(matrix);
     for (const group of groups) {

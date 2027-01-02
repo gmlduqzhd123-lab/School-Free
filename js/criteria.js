@@ -85,6 +85,11 @@
     return row?.id==='R06' && x.grade>4 ? refs.find(r=>r.id==='R07'):row;
   }
   const canonical=s=>X.dots(String(s||'').normalize('NFC')).replace(/^[·▪▫]+|[.]$/g,'');
+  // 단원·평가에 적힌 각 코드 뒤의 진술을 같은 기준으로 대조한다.
+  function statement(raw,codes,index){
+    const content=raw.slice(codes[index].end,codes[index+1]?.at);
+    return X.flat(content.replace(/\(\s*\d+\s*(?:[~\-–]\s*\d+\s*)?차시\s*\)/g,' '));
+  }
   function match(a,b){
     a=canonical(a); b=canonical(b);
     if(!a || !b) return 0;
@@ -164,5 +169,5 @@
       rows:entries.reduce((n,e)=>n+(e.rowCount||1),0),entries:entries.length,tasks:tasks.size,
       explicitTasks:entries.length>0 && entries.every(e=>e.task)};
   }
-  return {STD,BASIS,revision,refs,reference,support,canonical,match,lessons,evaluate};
+  return {STD,BASIS,revision,refs,reference,support,canonical,statement,match,lessons,evaluate};
 });
